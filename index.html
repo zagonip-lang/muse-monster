@@ -425,7 +425,7 @@
       <p class="said" id="said"></p>
     </div>
 
-    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v18</p>
+    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v19</p>
     <canvas class="siri-wave" id="siriWave" aria-hidden="true"></canvas>
 
     <button class="talk" id="talkBtn" type="button" aria-label="Tap to talk">
@@ -1503,7 +1503,7 @@
       if(!('caches' in window)) return;
       var names={}; for(var t in CLIP_BY_TEXT) names[CLIP_BY_TEXT[t]]=1;
       ['extra-know','greet','wx-intro','wx-fail'].forEach(function(n){names[n]=1;});
-      caches.open('muse-monster-v18').then(function(cache){
+      caches.open('muse-monster-v19').then(function(cache){
         Object.keys(names).forEach(function(n,i){
           setTimeout(function(){ cache.add('assets/voice/'+n+'.mp3').catch(function(){}); }, i*120);
         });
@@ -1547,8 +1547,7 @@
     if(!clip) return;
     try{
       voiceAudio.pause();
-      voiceAudio.muted=false; voiceAudio.volume=0.01; /* never mute: some phones stay muted */
-      voiceAudio.volume=1;
+      voiceAudio.muted=false; voiceAudio.volume=0.01; /* quiet prime, deliver rewinds at full volume */
       voiceAudio.src='assets/voice/'+clip+'.mp3';
       var p=voiceAudio.play();
       if(p && p.catch) p.catch(function(){});
