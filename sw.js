@@ -5,7 +5,7 @@
    network-first so updates land when online; live weather never cached. */
 'use strict';
 
-var CACHE = 'muse-monster-v13';
+var CACHE = 'muse-monster-v14';
 var PRECACHE = ['./','index.html','manifest.webmanifest','assets/monster-poster.jpg','assets/purple-monster-loop.mp4','assets/purple-monster-talking.mp4','assets/icon-192.png','assets/icon-512.png','assets/voice/greet.mp3','assets/voice/hello.mp3','assets/voice/extra-know.mp3'];
 
 
@@ -42,7 +42,7 @@ self.addEventListener('fetch', function (event) {
   if (request.method !== 'GET') return;
   var url;
   try { url = new URL(request.url); } catch (e) { return; }
-  if (url.hostname === 'api.open-meteo.com') return; /* live weather stays live */
+  if (url.hostname === 'api.open-meteo.com' || url.hostname === 'api.duckduckgo.com' || url.hostname.endsWith('wikipedia.org')) return; /* live search/weather never cached */
 
   if (request.mode === 'navigate' || /\/index\.html$/.test(url.pathname) || url.pathname === '/') {
     event.respondWith(

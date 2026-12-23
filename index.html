@@ -1522,7 +1522,7 @@
       if(!('caches' in window)) return;
       var names={}; for(var t in CLIP_BY_TEXT) names[CLIP_BY_TEXT[t]]=1;
       ['extra-know','greet','wx-intro','wx-fail'].forEach(function(n){names[n]=1;});
-      caches.open('muse-monster-v13').then(function(cache){
+      caches.open('muse-monster-v14').then(function(cache){
         Object.keys(names).forEach(function(n,i){
           setTimeout(function(){ cache.add('assets/voice/'+n+'.mp3').catch(function(){}); }, i*120);
         });
@@ -1807,6 +1807,7 @@
     text=(text||'').trim(); if(!text||busy) return;
     busy=true;
     var token=++askToken;
+    setTimeout(function(){ if(token===askToken && busy){ busy=false; setState('idle'); } },25000);
     /* follow his language, so a Romanian question gets a Romanian answer
        (and the next listen happens in Romanian too) */
     /* English only: never switch language or voice */
@@ -2486,18 +2487,19 @@
     ia.onended=function(){ setTimeout(endIntro,500); };
     var ip=ia.play();
     if(ip&&ip.catch) ip.catch(function(){
-      /* autoplay blocked: he waves silently, first tap plays his intro */
       showSaid('Hey there, I\u2019m Little Monster! Tap me.');
-      var once=function(){
+      var once=function(ev){
+        ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
         document.removeEventListener('pointerdown',once,true);
-        try{ ia.currentTime=0; var p2=ia.play(); if(p2&&p2.catch)p2.catch(endIntro); }catch(e){ endIntro(); }
-        setTimeout(endIntro,3500);
+        document.removeEventListener('click',once,true);
+        try{ ia.currentTime=0; ia.muted=false; var p2=ia.play(); if(p2&&p2.catch)p2.catch(endIntro); }catch(e){ endIntro(); }
+        setTimeout(endIntro,3000);
       };
       document.addEventListener('pointerdown',once,true);
-      setTimeout(endIntro,6000);
+      document.addEventListener('click',once,true);
     });
   }catch(e){ setTimeout(endIntro,2500); }
-  setTimeout(endIntro,7000);
+  setTimeout(function(){ if(!document.body.classList.contains('intro')) return; },7000);
 })();
 </script>
 </body>
