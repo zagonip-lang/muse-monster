@@ -88,6 +88,8 @@
   #said .w{opacity:.38;transition:opacity .12s ease,color .12s ease}
   #said .w.on{opacity:1;color:#fff}
   html{background:#0b0416}
+  body.intro .toggles,body.intro .install-wrap,body.intro .talk,body.intro .type-row,body.intro .net-pill{opacity:0;pointer-events:none;transition:opacity .6s ease}
+  .toggles,.install-wrap,.talk,.type-row{transition:opacity .6s ease}
   .screen[data-state="speaking"] .talking-video{opacity:1}
   @media (prefers-reduced-motion: reduce){
     .talking-video{transition:none}
@@ -488,7 +490,7 @@
     en:{idle:'tap me and talk',listening:'listening… talk to me',thinking:'thinking…',speaking:'here you go',
         tap:'Tap to talk',stop:'Tap to stop',
         you:'You',placeholder:'…or type to Muse',
-        greet:'Hi Paul, hi Maria. I\u2019m your little desk Muse. Tap me and talk \u2014 ask for a joke, the weather, a game, or just say surprise me.'},
+        greet:'Hey there, I\u2019m Little Monster!'},
     ro:{idle:'apasă-mă și vorbește cu mine',listening:'te ascult… vorbește',thinking:'mă gândesc…',speaking:'poftim',
         tap:'Apasă și vorbește',stop:'Apasă ca să oprești',
         you:'Tu',placeholder:'…sau scrie-i lui Muse',
@@ -1439,7 +1441,7 @@
       'plan':'My recipe for a good day: one big thing, one small pleasure, and one thing tomorrow-you will thank you for. What\u2019s today\u2019s big thing?',
       'hello':'Hello! I\u2019m right here on the desk, ready to chat. A joke, a fun fact, music, movies, travel, or a game?',
       'maria':'Maria is my co-creator \u2014 she gave me this face. Paul keeps me talking, and together you keep me out of trouble. Mostly.',
-      'who':'I am Muse, your little purple desk monster. I live here, I listen, and I always have a joke or a question ready.',
+      'who':'Hey there, I\u2019m Little Monster!',
       'help':'I can tell jokes and fun facts, check the Bucharest weather, tell the time, play guess-a-number and would-you-rather, and chat about music, movies, travel, food, books, coffee and more. What sounds good?',
       'books':'A good book is a door you can carry. Are you in the mood for a story that swallows you whole, or something short and bright before sleep?',
       'coffee':'Coffee first, decisions second \u2014 that is my philosophy, and I do not even drink it. How do you take yours?',
@@ -1520,7 +1522,7 @@
       if(!('caches' in window)) return;
       var names={}; for(var t in CLIP_BY_TEXT) names[CLIP_BY_TEXT[t]]=1;
       ['extra-know','greet','wx-intro','wx-fail'].forEach(function(n){names[n]=1;});
-      caches.open('muse-monster-v12').then(function(cache){
+      caches.open('muse-monster-v13').then(function(cache){
         Object.keys(names).forEach(function(n,i){
           setTimeout(function(){ cache.add('assets/voice/'+n+'.mp3').catch(function(){}); }, i*120);
         });
@@ -2466,9 +2468,36 @@
   langBtn.textContent=lang.toUpperCase();
   document.getElementById('typeInput').placeholder=T[lang].placeholder;
   setState('idle');
-  showSaid(lang==='ro'?'Salut Paul, salut Maria.':'Hi Paul, hi Maria.');
-  initMicPopup(); /* first run: "Turn on my ears?" unless already granted */
-  setTimeout(function(){ greet(true); },650);
+  /* intro: Little Monster waves and introduces himself before any controls */
+  document.body.classList.add('intro');
+  showSaid('Hey there, I\u2019m Little Monster!');
+  setState('speaking');
+  var introDone=false;
+  function endIntro(){
+    if(introDone) return; introDone=true;
+    document.body.classList.remove('intro');
+    setState('idle');
+    showSaid('Tap me and talk.');
+    initMicPopup();
+  }
+  try{
+    var ia=document.getElementById('voiceAudio');
+    ia.src='assets/voice/intro-little-monster.mp3'; ia.muted=false; ia.volume=1;
+    ia.onended=function(){ setTimeout(endIntro,500); };
+    var ip=ia.play();
+    if(ip&&ip.catch) ip.catch(function(){
+      /* autoplay blocked: he waves silently, first tap plays his intro */
+      showSaid('Hey there, I\u2019m Little Monster! Tap me.');
+      var once=function(){
+        document.removeEventListener('pointerdown',once,true);
+        try{ ia.currentTime=0; var p2=ia.play(); if(p2&&p2.catch)p2.catch(endIntro); }catch(e){ endIntro(); }
+        setTimeout(endIntro,3500);
+      };
+      document.addEventListener('pointerdown',once,true);
+      setTimeout(endIntro,6000);
+    });
+  }catch(e){ setTimeout(endIntro,2500); }
+  setTimeout(endIntro,7000);
 })();
 </script>
 </body>
