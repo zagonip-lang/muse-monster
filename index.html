@@ -628,12 +628,11 @@
   var waveW=0, waveH=68;
   var micStream=null, micAnalyser=null, micSource=null;
   var levelData=new Uint8Array(256);
-  var RIBBONS=[
-    {rgb:'168,85,247', amp:1.00, freq:1.55, speed: 1.00, width:2.6, phase:0.0},
-    {rgb:'236,72,153', amp:0.84, freq:2.05, speed:-1.35, width:2.3, phase:1.7},
-    {rgb:'59,130,246', amp:0.70, freq:2.65, speed: 1.75, width:2.1, phase:3.4},
-    {rgb:'45,212,191', amp:0.54, freq:3.35, speed:-2.15, width:1.9, phase:5.1},
-    {rgb:'216,180,254',amp:0.40, freq:4.15, speed: 2.60, width:1.6, phase:2.6}
+  var RIBBONS=[ /* Little Monster palette only: violet fur, lilac, warm gold */
+    {rgb:'139,70,240', amp:0.85, freq:1.15, speed: 0.70, width:5.5, phase:0.0},
+    {rgb:'196,141,255',amp:0.65, freq:1.55, speed:-0.90, width:4.2, phase:1.7},
+    {rgb:'232,179,75', amp:0.38, freq:2.05, speed: 1.15, width:2.2, phase:3.4},
+    {rgb:'109,40,217', amp:0.95, freq:0.85, speed:-0.55, width:7.0, phase:5.1}
   ];
 
   function analyserLevel(analyser,gain){
@@ -734,9 +733,9 @@
 
     /* soft pool of light under the ribbons, brighter as they dance */
     var glow=siriCtx.createRadialGradient(W/2,mid,0,W/2,mid,W*0.46);
-    glow.addColorStop(0,'rgba(168,85,247,'+(0.10+waveEnergy*0.20).toFixed(3)+')');
-    glow.addColorStop(0.6,'rgba(236,72,153,'+(0.04+waveEnergy*0.08).toFixed(3)+')');
-    glow.addColorStop(1,'rgba(59,130,246,0)');
+    glow.addColorStop(0,'rgba(139,70,240,'+(0.10+waveEnergy*0.20).toFixed(3)+')');
+    glow.addColorStop(0.6,'rgba(232,179,75,'+(0.04+waveEnergy*0.08).toFixed(3)+')');
+    glow.addColorStop(1,'rgba(109,40,217,0)');
     siriCtx.save();
     siriCtx.translate(W/2,mid);
     siriCtx.scale(1,0.32);
@@ -762,7 +761,7 @@
         pts.push([x,y]);
       }
       /* glow passes, then the bright core line */
-      var passes=[[rib.width*4.2,0.07],[rib.width*2.1,0.16],[rib.width,0.92]];
+      var passes=[[rib.width*3.2,0.05],[rib.width*1.7,0.10],[rib.width,0.34]]; /* soft fur glow, not neon lines */
       for(var p=0;p<passes.length;p++){
         siriCtx.beginPath();
         siriCtx.moveTo(pts[0][0],pts[0][1]);
@@ -1522,7 +1521,7 @@
       if(!('caches' in window)) return;
       var names={}; for(var t in CLIP_BY_TEXT) names[CLIP_BY_TEXT[t]]=1;
       ['extra-know','greet','wx-intro','wx-fail'].forEach(function(n){names[n]=1;});
-      caches.open('muse-monster-v14').then(function(cache){
+      caches.open('muse-monster-v15').then(function(cache){
         Object.keys(names).forEach(function(n,i){
           setTimeout(function(){ cache.add('assets/voice/'+n+'.mp3').catch(function(){}); }, i*120);
         });
