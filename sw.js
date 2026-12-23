@@ -5,7 +5,7 @@
    network-first so updates land when online; live weather never cached. */
 'use strict';
 
-var CACHE = 'muse-monster-v24';
+var CACHE = 'muse-monster-v25';
 var VOICE_CACHE = 'lm-voice'; /* voice clips survive version updates */
 var PRECACHE = ['./','index.html','manifest.webmanifest','assets/monster-poster.jpg','assets/purple-monster-loop.mp4','assets/purple-monster-talking.mp4','assets/icon-192.png','assets/icon-512.png','assets/voice/greet.mp3','assets/voice/hello.mp3','assets/voice/extra-know.mp3'];
 

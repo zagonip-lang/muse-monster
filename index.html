@@ -397,7 +397,7 @@
        clips and browser voice alike), faded back out when he finishes -->
   <video class="monster-video talking-video" id="talkingVideo" src="assets/purple-monster-talking.mp4"
          poster="assets/monster-poster.jpg" muted loop playsinline
-         preload="metadata" disablepictureinpicture aria-hidden="true" tabindex="-1"></video>
+         preload="auto" disablepictureinpicture aria-hidden="true" tabindex="-1"></video>
   <button id="introLayer" type="button" aria-label="Meet Little Monster"><span>Hey there, I’m Little Monster!<br><small style="font-size:.95rem;opacity:.85">tap me</small></span></button>
   <button class="monster-hit" id="monsterBtn" type="button" aria-label="Tap the monster to talk to Muse"></button>
 
@@ -428,7 +428,7 @@
       <p class="said" id="said"></p>
     </div>
 
-    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v24</p>
+    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v25</p>
     <canvas class="siri-wave" id="siriWave" aria-hidden="true"></canvas>
 
     <button class="talk" id="talkBtn" type="button" aria-label="Tap to talk">
@@ -564,8 +564,8 @@
   function setState(s){
     curState=s;
     screenEl.setAttribute('data-state',s);
-    if(s==='speaking'){ startTalking(); mouthLoop(); syncCaption(); }
-    else { cancelAnimationFrame(mouthRaf); stopTalking(); if(s==='idle') finishCaption(); }
+    if(s==='speaking'){ if(talkingVideo){talkingVideo.style.opacity='1';} startTalking(); mouthLoop(); syncCaption(); }
+    else { if(talkingVideo){talkingVideo.style.opacity='';} cancelAnimationFrame(mouthRaf); stopTalking(); if(s==='idle') finishCaption(); }
     var t=T[lang];
     stateLabel.textContent = s==='listening'?t.listening : s==='thinking'?t.thinking : s==='speaking'?t.speaking : t.idle;
     talkLabel.textContent = s==='listening'?t.stop : t.tap;
@@ -1529,7 +1529,7 @@
   /* every English line the monster can say, matched to its recording */
   var CLIP_BY_TEXT={};
   (function(){
-    CLIP_BY_TEXT[T.en.greet]='greet';
+    CLIP_BY_TEXT[T.en.greet]='intro-little-monster';
     var kinds={jokes:'joke',facts:'fact',wyr:'wyr',compliments:'compliment',ideas:'idea'};
     for(var k in kinds) CONTENT.en[k].forEach(function(line,i){
       CLIP_BY_TEXT[line]=kinds[k]+'-'+(i+1);
@@ -1552,7 +1552,7 @@
       'plan':'My recipe for a good day: one big thing, one small pleasure, and one thing tomorrow-you will thank you for. What\u2019s today\u2019s big thing?',
       'hello':'Hello! I\u2019m right here on the desk, ready to chat. A joke, a fun fact, music, movies, travel, or a game?',
       'maria':'Maria is my co-creator \u2014 she gave me this face. Paul keeps me talking, and together you keep me out of trouble. Mostly.',
-      'who':'Hey there, I\u2019m Little Monster!',
+      'intro-little-monster':'Hey there, I\u2019m Little Monster!',
       'help':'I can tell jokes and fun facts, check the Bucharest weather, tell the time, play guess-a-number and would-you-rather, and chat about music, movies, travel, food, books, coffee and more. What sounds good?',
       'books':'A good book is a door you can carry. Are you in the mood for a story that swallows you whole, or something short and bright before sleep?',
       'coffee':'Coffee first, decisions second \u2014 that is my philosophy, and I do not even drink it. How do you take yours?',
@@ -1691,7 +1691,7 @@
     ensureAudioCtx(); /* inside the tap, so the context actually runs */
     try{
       voiceAudio.muted=false; voiceAudio.volume=0; /* silent prime at volume 0, never muted flag */
-      voiceAudio.src='assets/voice/greet.mp3';
+      voiceAudio.src='assets/voice/intro-little-monster.mp3';
       var p=voiceAudio.play();
       if(p && p.catch) p.catch(function(){});
     }catch(e){}
@@ -1914,8 +1914,12 @@
         np.textContent=NET_T[lang].off;
     }catch(e){}
   }
+  var lastAsk={t:'',at:0};
   function ask(text){
     text=(text||'').trim(); if(!text||busy) return;
+    var nowA=Date.now();
+    if(text.toLowerCase()===lastAsk.t && nowA-lastAsk.at<6000) return;
+    lastAsk={t:text.toLowerCase(),at:nowA};
     busy=true;
     var token=++askToken, busyTimer=null;
     function armBusy(ms){
