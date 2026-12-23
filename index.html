@@ -428,7 +428,7 @@
       <p class="said" id="said"></p>
     </div>
 
-    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v21</p>
+    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v22</p>
     <canvas class="siri-wave" id="siriWave" aria-hidden="true"></canvas>
 
     <button class="talk" id="talkBtn" type="button" aria-label="Tap to talk">
@@ -1064,7 +1064,7 @@
     var ddg=fetch('https://api.duckduckgo.com/?q='+encodeURIComponent(query)+'&format=json&no_html=1&skip_disambig=1')
       .then(function(r){return r.json();})
       .then(function(d){
-        var t=clean(d.AbstractText)||clean(d.Answer)||clean(d.Definition);
+        var t=clean(d.Answer)||clean(d.AbstractText)||clean(d.Definition);
         if(t) return trim(t);
         if(d.RelatedTopics&&d.RelatedTopics.length){
           for(var i=0;i<d.RelatedTopics.length;i++){
@@ -1170,6 +1170,21 @@
                :'Good choice. I\u2019m still deciding mine \u2014 monsters are indecisive. Want another one?';
     }
 
+    var nameMatch=q.match(/my name is ([a-z]+)/);
+    if(nameMatch){ try{localStorage.setItem('lm-name',nameMatch[1]);}catch(e){}
+      return 'Nice to meet you, '+nameMatch[1]+'. I will remember that.'; }
+    if(has('what is my name','whats my name','do you know my name')){
+      var nm=''; try{nm=localStorage.getItem('lm-name')||'';}catch(e){}
+      return nm?('Your name is '+nm+'. I remembered.'):'You have not told me yet. Say, my name is, and then your name.'; }
+    var conv=q.match(/([0-9]+(?:\.[0-9]+)?)\s*(km|kilometers|miles|kg|kilograms|pounds|lbs|celsius|fahrenheit)\b.*\b(miles|km|kilometers|pounds|lbs|kg|kilograms|fahrenheit|celsius)\b/);
+    if(conv){ var n=parseFloat(conv[1]),a=conv[2],b=conv[3],r=null,u='';
+      if(a.indexOf('km')===0||a==='kilometers'){r=n*0.621371;u='miles';}
+      else if(a==='miles'){r=n*1.60934;u='kilometers';}
+      else if(a==='kg'||a==='kilograms'){r=n*2.20462;u='pounds';}
+      else if(a==='pounds'||a==='lbs'){r=n*0.453592;u='kilograms';}
+      else if(a==='celsius'){r=n*9/5+32;u='degrees Fahrenheit';}
+      else if(a==='fahrenheit'){r=(n-32)*5/9;u='degrees Celsius';}
+      if(r!==null) return 'That is about '+(Math.round(r*10)/10)+' '+u+'.'; }
     /* "another one" keeps the good thing going */
     if(lastKind && has('another','one more','again please','inca una','inca unul',
                        'mai zi','mai spune','mai vreau una','da te rog') &&
@@ -1506,7 +1521,7 @@
       if(!('caches' in window)) return;
       var names={}; for(var t in CLIP_BY_TEXT) names[CLIP_BY_TEXT[t]]=1;
       ['extra-know','greet','wx-intro','wx-fail'].forEach(function(n){names[n]=1;});
-      caches.open('muse-monster-v21').then(function(cache){
+      caches.open('muse-monster-v22').then(function(cache){
         Object.keys(names).forEach(function(n,i){
           setTimeout(function(){ cache.add('assets/voice/'+n+'.mp3').catch(function(){}); }, i*120);
         });
