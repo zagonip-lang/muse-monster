@@ -90,6 +90,8 @@
   html{background:#0b0416}
   body.intro .toggles,body.intro .install-wrap,body.intro .talk,body.intro .type-row,body.intro .net-pill{opacity:0;pointer-events:none;transition:opacity .6s ease}
   .toggles,.install-wrap,.talk,.type-row{transition:opacity .6s ease}
+  #introLayer{position:fixed;inset:0;z-index:50;background:transparent;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  #introLayer span{position:absolute;left:0;right:0;bottom:12%;text-align:center;font-family:var(--font-display);font-size:1.35rem;font-weight:700;color:var(--cream);text-shadow:0 2px 18px rgba(0,0,0,.8);padding:0 24px}
   .screen[data-state="speaking"] .talking-video{opacity:1}
   @media (prefers-reduced-motion: reduce){
     .talking-video{transition:none}
@@ -393,6 +395,7 @@
   <video class="monster-video talking-video" id="talkingVideo" src="assets/purple-monster-talking.mp4"
          poster="assets/monster-poster.jpg" muted loop playsinline
          preload="metadata" disablepictureinpicture aria-hidden="true" tabindex="-1"></video>
+  <button id="introLayer" type="button" aria-label="Meet Little Monster"><span>Hey there, I’m Little Monster!<br><small style="font-size:.95rem;opacity:.85">tap me</small></span></button>
   <button class="monster-hit" id="monsterBtn" type="button" aria-label="Tap the monster to talk to Muse"></button>
 
   <div class="install-wrap" id="installWrap" hidden>
@@ -746,30 +749,19 @@
     siriCtx.fill();
     siriCtx.restore();
 
-    var step=Math.max(3,W/130);
-    for(var r=0;r<RIBBONS.length;r++){
-      var rib=RIBBONS[r];
-      var pts=[];
-      for(var x=0;x<=W;x+=step){
-        var u=x/W;
-        /* Siri taper: ribbons meet at both ends, bloom in the middle */
-        var env=Math.pow(Math.sin(Math.PI*u),1.25);
-        var y=mid+env*waveEnergy*H*0.42*rib.amp*(
-          Math.sin(u*Math.PI*2*rib.freq+wavePhase*rib.speed+rib.phase)*0.72+
-          Math.sin(u*Math.PI*2*rib.freq*1.9-wavePhase*rib.speed*1.4+rib.phase*2.1)*0.28
-        );
-        pts.push([x,y]);
-      }
-      /* glow passes, then the bright core line */
-      var passes=[[rib.width*3.2,0.05],[rib.width*1.7,0.10],[rib.width,0.34]]; /* soft fur glow, not neon lines */
-      for(var p=0;p<passes.length;p++){
-        siriCtx.beginPath();
-        siriCtx.moveTo(pts[0][0],pts[0][1]);
-        for(var i=1;i<pts.length;i++) siriCtx.lineTo(pts[i][0],pts[i][1]);
-        siriCtx.strokeStyle='rgba('+rib.rgb+','+passes[p][1]+')';
-        siriCtx.lineWidth=passes[p][0];
-        siriCtx.stroke();
-      }
+    var dots=26;
+    for(var i=0;i<dots;i++){
+      var u=i/(dots-1), x=u*W;
+      var env=Math.pow(Math.sin(Math.PI*u),1.1);
+      var y=mid+env*waveEnergy*H*0.30*Math.sin(u*Math.PI*3.2+wavePhase*1.4);
+      var r=2.2+env*waveEnergy*5.5;
+      var gold=(i%7===3);
+      var g=siriCtx.createRadialGradient(x,y,0,x,y,r*3.2);
+      g.addColorStop(0,gold?'rgba(232,179,75,0.85)':'rgba(196,141,255,0.90)');
+      g.addColorStop(0.45,gold?'rgba(232,179,75,0.28)':'rgba(139,70,240,0.30)');
+      g.addColorStop(1,'rgba(109,40,217,0)');
+      siriCtx.fillStyle=g;
+      siriCtx.beginPath(); siriCtx.arc(x,y,r*3.2,0,Math.PI*2); siriCtx.fill();
     }
     siriCtx.globalCompositeOperation='source-over';
   }
@@ -1521,7 +1513,7 @@
       if(!('caches' in window)) return;
       var names={}; for(var t in CLIP_BY_TEXT) names[CLIP_BY_TEXT[t]]=1;
       ['extra-know','greet','wx-intro','wx-fail'].forEach(function(n){names[n]=1;});
-      caches.open('muse-monster-v15').then(function(cache){
+      caches.open('muse-monster-v16').then(function(cache){
         Object.keys(names).forEach(function(n,i){
           setTimeout(function(){ cache.add('assets/voice/'+n+'.mp3').catch(function(){}); }, i*120);
         });
@@ -2468,37 +2460,29 @@
   langBtn.textContent=lang.toUpperCase();
   document.getElementById('typeInput').placeholder=T[lang].placeholder;
   setState('idle');
-  /* intro: Little Monster waves and introduces himself before any controls */
   document.body.classList.add('intro');
   showSaid('Hey there, I\u2019m Little Monster!');
   setState('speaking');
-  var introDone=false;
+  var introDone=false, introLayer=document.getElementById('introLayer');
   function endIntro(){
     if(introDone) return; introDone=true;
+    if(introLayer) introLayer.remove();
     document.body.classList.remove('intro');
-    setState('idle');
-    showSaid('Tap me and talk.');
-    initMicPopup();
+    setState('idle'); showSaid('Tap me and talk.'); initMicPopup();
   }
-  try{
-    var ia=document.getElementById('voiceAudio');
-    ia.src='assets/voice/intro-little-monster.mp3'; ia.muted=false; ia.volume=1;
-    ia.onended=function(){ setTimeout(endIntro,500); };
-    var ip=ia.play();
-    if(ip&&ip.catch) ip.catch(function(){
-      showSaid('Hey there, I\u2019m Little Monster! Tap me.');
-      var once=function(ev){
-        ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
-        document.removeEventListener('pointerdown',once,true);
-        document.removeEventListener('click',once,true);
-        try{ ia.currentTime=0; ia.muted=false; var p2=ia.play(); if(p2&&p2.catch)p2.catch(endIntro); }catch(e){ endIntro(); }
-        setTimeout(endIntro,3000);
-      };
-      document.addEventListener('pointerdown',once,true);
-      document.addEventListener('click',once,true);
-    });
-  }catch(e){ setTimeout(endIntro,2500); }
-  setTimeout(function(){ if(!document.body.classList.contains('intro')) return; },7000);
+  if(introLayer) introLayer.addEventListener('click',function(ev){
+    ev.preventDefault(); ev.stopPropagation();
+    introLayer.querySelector('span').innerHTML='Hey there, I\u2019m Little Monster!';
+    try{
+      var ia=document.getElementById('voiceAudio');
+      ia.pause(); ia.src='assets/voice/intro-little-monster.mp3';
+      ia.muted=false; ia.volume=1; ia.currentTime=0;
+      ia.onended=function(){ setTimeout(endIntro,450); };
+      ia.onerror=endIntro;
+      var ip=ia.play(); if(ip&&ip.catch) ip.catch(endIntro);
+    }catch(e){ endIntro(); }
+    setTimeout(endIntro,4000);
+  });
 })();
 </script>
 </body>
