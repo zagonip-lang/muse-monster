@@ -478,7 +478,7 @@
       langBtn=document.getElementById('langBtn'),
       soundBtn=document.getElementById('soundBtn');
 
-  var lang=((navigator.language||'').toLowerCase().indexOf('ro')===0?'ro':'en'), soundOn=true, busy=false, recog=null, listening=false, audioCtx=null, curState='idle';
+  var lang='en' /* Paul: English only, Muse's voice always, no Romanian voice */, soundOn=true, busy=false, recog=null, listening=false, audioCtx=null, curState='idle';
   var reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   var T={
@@ -1159,6 +1159,33 @@
       return ro?'Dulce sau sărat? Dacă e sărat: paste simple cu usturoi și ulei de măsline, gata în zece minute. Dacă e dulce: fructe cu iaurt și miere.'
                :'Sweet or savoury? Savoury: simple pasta with garlic and olive oil, done in ten minutes. Sweet: fruit with yoghurt and honey.';
 
+    var EXTRA_TOPICS=[
+      ['history','istorie','extra-history','History is full of people who were absolutely sure they were right. That is usually where the story gets interesting. What period do you like?'],
+      ['science','stiinta','extra-science','Science is just curiosity with better notebooks. Ask me about space, animals, or how something works.'],
+      ['sport','football','fotbal','extra-sports','I am not built for running, but I am excellent at cheering. What sport do you follow?'],
+      ['technology','gadget','phone','telefon','computer','extra-tech','Technology is magic that needs charging. What gadget could you not live without?'],
+      ['art','painting','arta','extra-art','Art is proof that humans see more than what is in front of them. What have you seen lately that stayed with you?'],
+      ['nature','natura','forest','padure','extra-nature','Nature never hurries, and somehow everything gets done. When did you last walk among trees?'],
+      ['health','sanatate','sleep','somn bun','extra-health','Sleep, water, movement, and a little sunlight. Boring advice, powerful magic. Which one do you need most today?'],
+      ['money','bani','extra-money','Money is a tool, not a score. Spend it on time, health, and people you love. What would you buy with a free day?'],
+      ['love','iubire','dragoste','extra-love','Love is mostly paying attention, again and again. Who deserves a kind message from you today?'],
+      ['work','munca','job','extra-work','Work goes better in small pieces. One clear next step beats ten worried thoughts. What is your next small step?'],
+      ['learn','invat','extra-learn','Learning is just being confused at a higher level each time. What would you love to learn this year?'],
+      ['morning','dimineata','extra-morning','Good morning. Coffee, light, and one brave small plan. That is how a day starts well.'],
+      ['evening','seara','extra-evening','Good evening. Time to slow the engines and let the day land softly.'],
+      ['good night','noapte','extra-night','Good night. I will keep watch here, eyes open, until morning.'],
+      ['friend','prieten','extra-friend','Friends are family you get to choose. Who made you laugh recently?'],
+      ['family','familie','extra-family','Family is where the story starts. The good chapters are worth protecting.'],
+      ['goal','obiectiv','extra-goal','A goal is a dream with a date on it. What is yours right now?'],
+      ['calm','relax','extra-calm','Slow breath in, slow breath out. The moment is smaller than the worry.'],
+      ['energy','energie','extra-energy','Energy follows movement. Stand up, stretch, drink water, then decide.'],
+      ['focus','concentr','extra-focus','Focus is saying no to almost everything, kindly. What deserves your attention now?'],
+      ['paul','extra-paul','Paul is my co-creator. He keeps me talking, and he has excellent taste in monsters.']
+    ];
+    for(var ei=0;ei<EXTRA_TOPICS.length;ei++){
+      var et=EXTRA_TOPICS[ei];
+      if(has.apply(null,et.slice(0,-2))) return et[et.length-1];
+    }
     if(has('bucharest','bucurestiul','bucuresti','orasul nostru','our city'))
       return ro?'Bucureștiul e orașul nostru \u2014 străzi vechi, copaci mari și parcuri care par fără sfârșit. Care e colțul tău preferat din el?'
                :'Bucharest is our city \u2014 old streets, big trees, and parks that seem to go on forever. What is your favourite corner of it?';
@@ -1306,6 +1333,30 @@
     };
     for(var name in fixed) CLIP_BY_TEXT[fixed[name]]=name;
     FALLBACKS.en.forEach(function(line,i){ CLIP_BY_TEXT[line]='fallback-'+(i+1); });
+    var extraLines={
+      'extra-history':'History is full of people who were absolutely sure they were right. That is usually where the story gets interesting. What period do you like?',
+      'extra-science':'Science is just curiosity with better notebooks. Ask me about space, animals, or how something works.',
+      'extra-sports':'I am not built for running, but I am excellent at cheering. What sport do you follow?',
+      'extra-tech':'Technology is magic that needs charging. What gadget could you not live without?',
+      'extra-art':'Art is proof that humans see more than what is in front of them. What have you seen lately that stayed with you?',
+      'extra-nature':'Nature never hurries, and somehow everything gets done. When did you last walk among trees?',
+      'extra-health':'Sleep, water, movement, and a little sunlight. Boring advice, powerful magic. Which one do you need most today?',
+      'extra-money':'Money is a tool, not a score. Spend it on time, health, and people you love. What would you buy with a free day?',
+      'extra-love':'Love is mostly paying attention, again and again. Who deserves a kind message from you today?',
+      'extra-work':'Work goes better in small pieces. One clear next step beats ten worried thoughts. What is your next small step?',
+      'extra-learn':'Learning is just being confused at a higher level each time. What would you love to learn this year?',
+      'extra-morning':'Good morning. Coffee, light, and one brave small plan. That is how a day starts well.',
+      'extra-evening':'Good evening. Time to slow the engines and let the day land softly.',
+      'extra-night':'Good night. I will keep watch here, eyes open, until morning.',
+      'extra-friend':'Friends are family you get to choose. Who made you laugh recently?',
+      'extra-family':'Family is where the story starts. The good chapters are worth protecting.',
+      'extra-goal':'A goal is a dream with a date on it. What is yours right now?',
+      'extra-calm':'Slow breath in, slow breath out. The moment is smaller than the worry.',
+      'extra-energy':'Energy follows movement. Stand up, stretch, drink water, then decide.',
+      'extra-focus':'Focus is saying no to almost everything, kindly. What deserves your attention now?',
+      'extra-paul':'Paul is my co-creator. He keeps me talking, and he has excellent taste in monsters.'
+    };
+    for(var en2 in extraLines) CLIP_BY_TEXT[extraLines[en2]]=en2;
   })();
   function clipFor(text){
     if(lang!=='en') return null; /* Muse's voice doesn't speak Romanian yet */
@@ -1472,43 +1523,20 @@
     }catch(e){ fallback(); }
   }
 
-  /* Romanian and any line without a recording: a real spoken voice
-     fetched per sentence, played on the same element as the clips so
-     the mouth syncs to actual playback. The browser voice below is
-     only the last resort if that fetch is refused. */
+  /* English only, Muse's recorded voice always: a line without a
+     recording plays the recorded apology instead of any other voice;
+     the full answer still shows as the caption. */
   function speakRemote(text,done,onStart){
-    var chunks=[], rest=text.replace(/\s+/g,' ').trim();
-    while(rest.length>170){
-      var cut=rest.lastIndexOf('. ',170);
-      if(cut<60) cut=rest.lastIndexOf(' ',170);
-      if(cut<60) cut=170;
-      chunks.push(rest.slice(0,cut+1).trim()); rest=rest.slice(cut+1).trim();
-    }
-    if(rest) chunks.push(rest);
-    var tok=++voiceToken, idx=0, finished=false;
+    var tok=++voiceToken, finished=false;
     function fin(){ if(!finished && tok===voiceToken){ finished=true; done(); } }
-    function next(){
-      if(finished || tok!==voiceToken) return;
-      if(idx>=chunks.length){ fin(); return; }
-      var q=chunks[idx++];
-      try{
-        voiceAudio.pause();
-        voiceAudio.muted=false; voiceAudio.volume=1;
-        voiceAudio.src='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl='+
-          (lang==='ro'?'ro':'en')+'&q='+encodeURIComponent(q);
-        voiceAudio.onplaying=function(){ if(onStart) onStart(); };
-        voiceAudio.onended=next;
-        voiceAudio.onerror=function(){
-          if(tok===voiceToken) speakBrowser(text,function(){ fin(); },onStart);
-        };
-        var pr=voiceAudio.play();
-        if(pr && pr.catch) pr.catch(function(){
-          if(tok===voiceToken) speakBrowser(text,function(){ fin(); },onStart);
-        });
-      }catch(e){ speakBrowser(text,function(){ fin(); },onStart); }
-    }
-    next();
-    setTimeout(fin,60000);
+    try{
+      voiceAudio.pause(); voiceAudio.muted=false; voiceAudio.volume=1;
+      voiceAudio.src='assets/voice/extra-know.mp3';
+      voiceAudio.onplaying=function(){ if(onStart) onStart(); };
+      voiceAudio.onended=fin; voiceAudio.onerror=fin;
+      var pr=voiceAudio.play(); if(pr && pr.catch) pr.catch(fin);
+    }catch(e){ fin(); }
+    setTimeout(fin,20000);
   }
 
   /* last resort: the browser's most natural man */
@@ -1601,8 +1629,7 @@
     var token=++askToken;
     /* follow his language, so a Romanian question gets a Romanian answer
        (and the next listen happens in Romanian too) */
-    var detected=detectLang(text);
-    if(detected) switchLang(detected);
+    /* English only: never switch language or voice */
     var reply=answer(text);
     showHeard(text); saidEl.textContent='';
     setState('thinking'); blip(520,.12);
