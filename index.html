@@ -85,7 +85,7 @@
   /* while he speaks, a second loop of the same monster — mouth moving,
      head bobbing, hands gesturing — crossfades over the idle loop */
   .talking-video{opacity:0;transition:opacity .18s ease}
-  #said .w{opacity:.38;transition:opacity .12s ease,color .12s ease}
+  #said .w{opacity:.38;transition:opacity .12s ease,color .12s ease;margin-right:.28em}
   #said .w.on{opacity:1;color:#fff}
   html{background:#0b0416}
   body.intro .toggles,body.intro .install-wrap,body.intro .talk,body.intro .type-row,body.intro .net-pill{opacity:0;pointer-events:none;transition:opacity .6s ease}
@@ -425,7 +425,7 @@
       <p class="said" id="said"></p>
     </div>
 
-    <p class="state-label" id="stateLabel">tap me and talk</p>
+    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v17</p>
     <canvas class="siri-wave" id="siriWave" aria-hidden="true"></canvas>
 
     <button class="talk" id="talkBtn" type="button" aria-label="Tap to talk">
@@ -734,20 +734,6 @@
     siriCtx.lineCap='round';
     siriCtx.lineJoin='round';
 
-    /* soft pool of light under the ribbons, brighter as they dance */
-    var glow=siriCtx.createRadialGradient(W/2,mid,0,W/2,mid,W*0.46);
-    glow.addColorStop(0,'rgba(139,70,240,'+(0.10+waveEnergy*0.20).toFixed(3)+')');
-    glow.addColorStop(0.6,'rgba(232,179,75,'+(0.04+waveEnergy*0.08).toFixed(3)+')');
-    glow.addColorStop(1,'rgba(109,40,217,0)');
-    siriCtx.save();
-    siriCtx.translate(W/2,mid);
-    siriCtx.scale(1,0.32);
-    siriCtx.translate(-W/2,-mid);
-    siriCtx.fillStyle=glow;
-    siriCtx.beginPath();
-    siriCtx.arc(W/2,mid,W*0.46,0,Math.PI*2);
-    siriCtx.fill();
-    siriCtx.restore();
 
     var dots=26;
     for(var i=0;i<dots;i++){
@@ -1101,6 +1087,9 @@
 
   function answer(qRaw){
     var q=norm(qRaw);
+    if(/^(what|who|why|how|when|where|tell me|search|look up)\b/.test(q.trim())){
+      game=null; trivia=null; storyStep=0; wordStep=0; pendingWyr=false; lastKind=null;
+    }
     var ro=lang==='ro';
     function has(){
       for(var i=0;i<arguments.length;i++)
@@ -1513,7 +1502,7 @@
       if(!('caches' in window)) return;
       var names={}; for(var t in CLIP_BY_TEXT) names[CLIP_BY_TEXT[t]]=1;
       ['extra-know','greet','wx-intro','wx-fail'].forEach(function(n){names[n]=1;});
-      caches.open('muse-monster-v16').then(function(cache){
+      caches.open('muse-monster-v17').then(function(cache){
         Object.keys(names).forEach(function(n,i){
           setTimeout(function(){ cache.add('assets/voice/'+n+'.mp3').catch(function(){}); }, i*120);
         });
