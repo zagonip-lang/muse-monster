@@ -1002,6 +1002,28 @@
     return Promise.race([req,timeout]).catch(function(){ return failResult; });
   }
 
+  /* live knowledge: Wikipedia in his language, two spoken sentences */
+  function fetchKnowledge(qRaw){
+    var ro=lang==='ro';
+    var query=qRaw.replace(/^(ce este|ce e|cine este|cine e|cine a fost|unde este|unde e|cand a fost|de ce|spune-mi despre|spune mi despre|what is|who is|who was|where is|when was|tell me about|explain)\s+/i,'')
+      .replace(/[?!.]+$/,'').trim() || qRaw;
+    var fail=ro?'Am căutat, dar n-am găsit un răspuns bun pentru asta. Întreabă-mă altfel, sau cere o glumă, vremea, un joc.'
+               :'I looked, but I could not find a good answer for that. Ask me another way, or try a joke, the weather, a game.';
+    var url='https://'+(ro?'ro':'en')+'.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch='+
+      encodeURIComponent(query)+'&gsrlimit=1&prop=extracts&exintro&explaintext&exsentences=2&format=json&origin=*';
+    var req=fetch(url).then(function(r){ return r.json(); }).then(function(data){
+      var pages=data&&data.query&&data.query.pages;
+      if(!pages) return fail;
+      for(var k in pages){
+        var ex=(pages[k].extract||'').replace(/\s+/g,' ').trim();
+        if(ex) return ex.length>420?ex.slice(0,420).replace(/\s+\S*$/,'')+'.':ex;
+      }
+      return fail;
+    }).catch(function(){ return fail; });
+    var timeout=new Promise(function(resolve){ setTimeout(function(){ resolve(fail); },8000); });
+    return Promise.race([req,timeout]);
+  }
+
   function answer(qRaw){
     var q=norm(qRaw);
     var ro=lang==='ro';
@@ -1174,9 +1196,23 @@
     if(has('bye',' pa ','la revedere','noapte buna'))
       return ro?'Pa! Rămân aici, cu ochii deschiși, până data viitoare.'
                :'Bye! I\u2019ll stay right here, eyes open, until next time.';
-    var fb=FALLBACKS[lang][fallbackRot%FALLBACKS[lang].length];
-    fallbackRot++;
-    return fb;
+    /* arithmetic: "cat fac 12 ori 8", "what is 45 plus 17" */
+    var mathQ=q.replace(/\b(cat fac|cat face|calculeaza|what is|how much is|calculate)\b/g,' ')
+      .replace(/\b(plus|adunat cu)\b/g,'+').replace(/\b(minus|scazut)\b/g,'-')
+      .replace(/\b(ori|inmultit cu|times|multiplied by)\b/g,'*')
+      .replace(/\b(impartit la|divided by)\b/g,'/')
+      .replace(/[^0-9+\-*\/.() ]/g,' ').trim();
+    if(/\d/.test(mathQ) && /[+\-*\/]/.test(mathQ) && /^[0-9+\-*\/.() ]+$/.test(mathQ)){
+      try{
+        var val=Function('"use strict";return ('+mathQ+')')();
+        if(typeof val==='number' && isFinite(val)){
+          var shown=Math.round(val*100)/100;
+          return ro?'Face '+shown+'.':'That makes '+shown+'.';
+        }
+      }catch(e){}
+    }
+    /* anything else: look it up live instead of shrugging */
+    return {knowledge:qRaw};
   }
   /* ---------- the voice: Muse's own, the one from the chat voice notes ---------- */
   /* English replies play pre-recorded clips of Muse's real speaking voice
@@ -1338,14 +1374,14 @@
      so they land as a single sentence in Muse's recorded voice; any
      fragment that fails hands the whole line to the browser voice
      rather than leaving a hole in the middle */
-  function speakSequence(parts,text,done){
+  function speakSequence(parts,text,done,onStart){
     var tok=++voiceToken, finished=false, fellBack=false, idx=0;
     function fin(){ if(!finished && tok===voiceToken){ finished=true; done(); } }
     function fallback(){
       if(fellBack || finished || tok!==voiceToken) return;
       fellBack=true;
       try{ voiceAudio.pause(); }catch(e){}
-      speakBrowser(text,fin);
+      speakRemote(text,fin,onStart);
     }
     /* warm the rest while the intro plays (they are precached offline) */
     parts.slice(1).forEach(function(name){
@@ -1361,6 +1397,7 @@
         voiceAudio.muted=false;
         voiceAudio.volume=1;
         voiceAudio.onended=next;
+        voiceAudio.onplaying=function(){ if(onStart) onStart(); };
         voiceAudio.onerror=fallback;
         voiceAudio.onloadedmetadata=function(){
           if(isFinite(voiceAudio.duration)){
@@ -1381,21 +1418,21 @@
     next();
     setTimeout(fin,45000); /* never leave him stuck mid-forecast */
   }
-  function speak(text,done,parts){
+  function speak(text,done,parts,onStart){
     if(parts && parts.length && lang==='en' && soundOn){
-      speakSequence(parts,text,done);
+      speakSequence(parts,text,done,onStart);
       return;
     }
     var tok=++voiceToken, finished=false, fellBack=false;
     function fin(){ if(!finished && tok===voiceToken){ finished=true; done(); } }
-    if(!soundOn){ preparedClip=null; setTimeout(fin,900); return; }
+    if(!soundOn){ preparedClip=null; if(onStart) onStart(); setTimeout(fin,900); return; }
     var clip=clipFor(text);
-    if(!clip){ preparedClip=null; speakBrowser(text,fin); return; }
+    if(!clip){ preparedClip=null; speakRemote(text,fin,onStart); return; }
     function fallback(){
       if(fellBack || finished || tok!==voiceToken) return;
       fellBack=true;
       try{ voiceAudio.pause(); }catch(e){}
-      speakBrowser(text,fin);
+      speakRemote(text,fin,onStart);
     }
     /* Muse's real voice, from the recording, played straight from the
        element (never through Web Audio — see the note by the wave) */
@@ -1409,6 +1446,7 @@
       voiceAudio.volume=1;
       try{ voiceAudio.currentTime=0; }catch(e){}
       voiceAudio.onended=fin;
+      voiceAudio.onplaying=function(){ if(onStart) onStart(); };
       voiceAudio.onerror=fallback;
       voiceAudio.onloadedmetadata=function(){
         if(isFinite(voiceAudio.duration))
@@ -1434,8 +1472,47 @@
     }catch(e){ fallback(); }
   }
 
-  /* Romanian (and clip-failure) fallback: the browser's most natural man */
-  function speakBrowser(text,done){
+  /* Romanian and any line without a recording: a real spoken voice
+     fetched per sentence, played on the same element as the clips so
+     the mouth syncs to actual playback. The browser voice below is
+     only the last resort if that fetch is refused. */
+  function speakRemote(text,done,onStart){
+    var chunks=[], rest=text.replace(/\s+/g,' ').trim();
+    while(rest.length>170){
+      var cut=rest.lastIndexOf('. ',170);
+      if(cut<60) cut=rest.lastIndexOf(' ',170);
+      if(cut<60) cut=170;
+      chunks.push(rest.slice(0,cut+1).trim()); rest=rest.slice(cut+1).trim();
+    }
+    if(rest) chunks.push(rest);
+    var tok=++voiceToken, idx=0, finished=false;
+    function fin(){ if(!finished && tok===voiceToken){ finished=true; done(); } }
+    function next(){
+      if(finished || tok!==voiceToken) return;
+      if(idx>=chunks.length){ fin(); return; }
+      var q=chunks[idx++];
+      try{
+        voiceAudio.pause();
+        voiceAudio.muted=false; voiceAudio.volume=1;
+        voiceAudio.src='https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl='+
+          (lang==='ro'?'ro':'en')+'&q='+encodeURIComponent(q);
+        voiceAudio.onplaying=function(){ if(onStart) onStart(); };
+        voiceAudio.onended=next;
+        voiceAudio.onerror=function(){
+          if(tok===voiceToken) speakBrowser(text,function(){ fin(); },onStart);
+        };
+        var pr=voiceAudio.play();
+        if(pr && pr.catch) pr.catch(function(){
+          if(tok===voiceToken) speakBrowser(text,function(){ fin(); },onStart);
+        });
+      }catch(e){ speakBrowser(text,function(){ fin(); },onStart); }
+    }
+    next();
+    setTimeout(fin,60000);
+  }
+
+  /* last resort: the browser's most natural man */
+  function speakBrowser(text,done,onStart){
     if(!('speechSynthesis' in window)){ setTimeout(done,900); return; }
     var finished=false, started=false, retried=false;
     /* some engines stall mid-utterance unless nudged with resume() */
@@ -1460,7 +1537,7 @@
         u.volume=1;
         /* one utterance for the whole reply, so the voice's own prosody
            places the gentle pauses between sentences naturally */
-        u.onstart=function(){ started=true; };
+        u.onstart=function(){ started=true; if(onStart) onStart(); };
         u.onend=fin;
         u.onerror=function(ev){
           /* 'interrupted'/'canceled' just means a newer line took over */
@@ -1532,11 +1609,21 @@
     function deliver(line,parts){
       if(token!==askToken) return; /* interrupted while thinking/fetching */
       showSaid(line);
-      setState('speaking');
+      setState('thinking'); /* mouth starts with the voice, not before */
       greet(false);
       speak(line,function(){
         if(token===askToken){ busy=false; setState('idle'); }
-      },parts);
+      },parts,function(){
+        if(token===askToken) setState('speaking');
+      });
+    }
+    if(reply && typeof reply==='object' && reply.knowledge){
+      primeElement();
+      var kpause=new Promise(function(resolve){ setTimeout(resolve,650); });
+      Promise.all([fetchKnowledge(reply.knowledge),kpause]).then(function(results){
+        deliver(results[0]);
+      });
+      return;
     }
     if(reply && typeof reply==='object' && reply.weather){
       /* the English forecast is spoken from recorded fragments of
@@ -1565,9 +1652,8 @@
         ? 'Browserul ăsta nu mă lasă să folosesc microfonul. Deschide-mă în Chrome pe telefon și permite microfonul, sau scrie-mi mai jos.'
         : 'This browser will not let me use the microphone. Open me in Chrome on the phone and allow the microphone, or type to me below.';
       showSaid(noMic); blip(300,.15); showTypeRow(true,false);
-      setState('speaking');
       prepareVoice(noMic);
-      speak(noMic,function(){ setState('idle'); });
+      speak(noMic,function(){ setState('idle'); },null,function(){ setState('speaking'); });
       return;
     }
     recog=new SR();
@@ -1895,9 +1981,9 @@
     /* he says hello out loud in the new language — in English, that's
        Muse's real recorded voice */
     if(soundOn){
-      busy=true; setState('speaking');
+      busy=true; setState('thinking');
       prepareVoice(T[lang].greet);
-      speak(T[lang].greet,function(){ busy=false; setState('idle'); });
+      speak(T[lang].greet,function(){ busy=false; setState('idle'); },null,function(){ setState('speaking'); });
     }else setState('idle');
     greet(true);
   });
