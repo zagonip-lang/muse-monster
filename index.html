@@ -1499,6 +1499,20 @@
     };
     for(var dl in deepLines) CLIP_BY_TEXT[deepLines[dl]]=dl;
   })();
+  /* after first load, quietly cache every voice clip in the background
+     so no answer is ever silent because a clip was not downloaded yet */
+  setTimeout(function(){
+    try{
+      if(!('caches' in window)) return;
+      var names={}; for(var t in CLIP_BY_TEXT) names[CLIP_BY_TEXT[t]]=1;
+      ['extra-know','greet','wx-intro','wx-fail'].forEach(function(n){names[n]=1;});
+      caches.open('muse-monster-v11').then(function(cache){
+        Object.keys(names).forEach(function(n,i){
+          setTimeout(function(){ cache.add('assets/voice/'+n+'.mp3').catch(function(){}); }, i*120);
+        });
+      }).catch(function(){});
+    }catch(e){}
+  },4000);
   function clipFor(text){
     if(lang!=='en') return null; /* Muse's voice doesn't speak Romanian yet */
     if(CLIP_BY_TEXT[text]) return CLIP_BY_TEXT[text];
@@ -1680,8 +1694,11 @@
       voiceAudio.pause(); voiceAudio.muted=false; voiceAudio.volume=1;
       voiceAudio.src='assets/voice/extra-know.mp3';
       voiceAudio.onplaying=function(){ if(onStart) onStart(); };
-      voiceAudio.onended=fin; voiceAudio.onerror=fin;
-      var pr=voiceAudio.play(); if(pr && pr.catch) pr.catch(fin);
+      voiceAudio.onended=fin;
+      voiceAudio.onerror=function(){ setTimeout(function(){ try{voiceAudio.load();var p2=voiceAudio.play();if(p2&&p2.catch)p2.catch(fin);}catch(e){fin();} },400); };
+      var pr=voiceAudio.play(); if(pr && pr.then) pr.then(function(){ if(onStart)onStart(); }).catch(function(){
+        setTimeout(function(){ var p2=voiceAudio.play(); if(p2&&p2.catch)p2.catch(fin); },400);
+      });
     }catch(e){ fin(); }
     setTimeout(fin,20000);
   }
