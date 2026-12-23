@@ -5,7 +5,7 @@
    network-first so updates land when online; live weather never cached. */
 'use strict';
 
-var CACHE = 'muse-monster-v6';
+var CACHE = 'muse-monster-v7';
 
 var PRECACHE = [
   './',

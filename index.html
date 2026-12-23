@@ -84,7 +84,10 @@
     background:linear-gradient(180deg,rgba(5,0,14,.35),transparent 16%,transparent 52%,rgba(5,0,14,.62) 86%,rgba(5,0,14,.8))}
   /* while he speaks, a second loop of the same monster — mouth moving,
      head bobbing, hands gesturing — crossfades over the idle loop */
-  .talking-video{opacity:0;transition:opacity .35s ease}
+  .talking-video{opacity:0;transition:opacity .18s ease}
+  #said .w{opacity:.38;transition:opacity .12s ease,color .12s ease}
+  #said .w.on{opacity:1;color:#fff}
+  html{background:#0b0416}
   .screen[data-state="speaking"] .talking-video{opacity:1}
   @media (prefers-reduced-motion: reduce){
     .talking-video{transition:none}
@@ -496,6 +499,43 @@
      'speaking' and back out on any other state, so it stays in sync
      with recorded clips, the weather fragments and the browser voice */
   var talkingVideo=document.getElementById('talkingVideo'), talkingStopTimer=null;
+  var voiceAnalyser=null, voiceSource=null, mouthRaf=0;
+  function ensureVoiceAnalyser(){
+    try{
+      var ctx=ensureAudioCtx(); if(!ctx || ctx.state!=='running') return false;
+      if(!voiceSource){
+        var a=document.getElementById('voiceAudio');
+        voiceSource=ctx.createMediaElementSource(a);
+        voiceAnalyser=ctx.createAnalyser(); voiceAnalyser.fftSize=512;
+        voiceAnalyser.smoothingTimeConstant=0.35;
+        voiceSource.connect(voiceAnalyser); voiceAnalyser.connect(ctx.destination);
+      }
+      return true;
+    }catch(e){ return false; }
+  }
+  function mouthLoop(){
+    cancelAnimationFrame(mouthRaf);
+    var data=new Uint8Array(256), quiet=0;
+    function frame(){
+      if(curState!=='speaking'){ return; }
+      var level=0;
+      if(voiceAnalyser){
+        voiceAnalyser.getByteTimeDomainData(data);
+        var sum=0; for(var i=0;i<data.length;i++){ var v=(data[i]-128)/128; sum+=v*v; }
+        level=Math.sqrt(sum/data.length);
+      }
+      if(talkingVideo){
+        if(level<0.012){ quiet++; if(quiet>7 && !talkingVideo.paused) talkingVideo.pause(); }
+        else{
+          quiet=0;
+          if(talkingVideo.paused){ var pr=talkingVideo.play(); if(pr&&pr.catch)pr.catch(function(){}); }
+          talkingVideo.playbackRate=Math.min(1.7,Math.max(0.55,0.65+level*5));
+        }
+      }
+      mouthRaf=requestAnimationFrame(frame);
+    }
+    frame();
+  }
   function startTalking(){
     if(reducedMotion || !talkingVideo) return;
     clearTimeout(talkingStopTimer);
@@ -519,7 +559,8 @@
   function setState(s){
     curState=s;
     screenEl.setAttribute('data-state',s);
-    if(s==='speaking') startTalking(); else stopTalking();
+    if(s==='speaking'){ ensureVoiceAnalyser(); startTalking(); mouthLoop(); syncCaption(); }
+    else { cancelAnimationFrame(mouthRaf); stopTalking(); if(s==='idle') finishCaption(); }
     var t=T[lang];
     stateLabel.textContent = s==='listening'?t.listening : s==='thinking'?t.thinking : s==='speaking'?t.speaking : t.idle;
     talkLabel.textContent = s==='listening'?t.stop : t.tap;
@@ -531,7 +572,33 @@
     heardEl.textContent = text ? '\u201C'+text+'\u201D' : '';
     if(text) pop(heardEl);
   }
-  function showSaid(text){ saidEl.textContent=text; pop(saidEl); }
+  var captionWords=[], captionTimer=null;
+  function showSaid(text){
+    saidEl.textContent='';
+    captionWords=text.split(/\s+/).filter(Boolean).map(function(w){
+      var sp=document.createElement('span'); sp.className='w'; sp.textContent=w;
+      saidEl.appendChild(sp); saidEl.appendChild(document.createTextNode(' '));
+      return sp;
+    });
+    pop(saidEl);
+  }
+  /* words light up in time with the actual voice clip */
+  function syncCaption(){
+    clearInterval(captionTimer);
+    var total=captionWords.length; if(!total) return;
+    captionTimer=setInterval(function(){
+      var a=document.getElementById('voiceAudio');
+      if(!a || a.paused){ return; }
+      var dur=(isFinite(a.duration)&&a.duration>0)?a.duration:Math.max(2,total/2.4);
+      var idx=Math.min(total-1,Math.floor((a.currentTime/dur)*total));
+      for(var i=0;i<total;i++) captionWords[i].classList.toggle('on',i<=idx);
+      if(a.ended) clearInterval(captionTimer);
+    },70);
+  }
+  function finishCaption(){
+    clearInterval(captionTimer);
+    captionWords.forEach(function(sp){ sp.classList.add('on'); });
+  }
 
   function ensureAudioCtx(){
     try{
@@ -544,15 +611,8 @@
     }catch(e){ return null; }
   }
   function blip(freq,dur){
-    try{
-      if(!ensureAudioCtx()) return;
-      var o=audioCtx.createOscillator(), g=audioCtx.createGain();
-      o.type='sine'; o.frequency.value=freq;
-      g.gain.setValueAtTime(.12,audioCtx.currentTime);
-      g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);
-      o.connect(g); g.connect(audioCtx.destination);
-      o.start(); o.stop(audioCtx.currentTime+dur);
-    }catch(e){}
+    /* no beep: Paul hated the old mic bip. A tiny haptic tap instead. */
+    try{ if(navigator.vibrate) navigator.vibrate(12); }catch(e){}
   }
 
   /* ---------- Siri-style wave ----------

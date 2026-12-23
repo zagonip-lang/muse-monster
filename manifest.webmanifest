@@ -7,12 +7,11 @@
   "display": "fullscreen",
   "display_override": [
     "fullscreen",
-    "standalone",
-    "minimal-ui"
+    "standalone"
   ],
   "orientation": "portrait",
   "lang": "en",
-  "description": "Muse Monster — your little purple desk monster. Tap him and talk: jokes, fun facts, Bucharest weather, music, movies, travel and little games, in English or Romanian.",
+  "description": "Muse Monster \u2014 your little purple desk monster. Tap him and talk in English.",
   "categories": [
     "entertainment",
     "lifestyle"
