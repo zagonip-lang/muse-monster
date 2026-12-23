@@ -1,0 +1,2184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#0b0416" />
+<!-- Muse Monster, installable on the phone as an app. On plain static
+     hosting (the packaged site zip) the manifest and service worker sit
+     at the site root beside this page, start_url is this page itself,
+     and installing gives a home-screen icon that opens full-screen,
+     portrait, no browser bars, and largely offline. The copies under
+     assets/ are the fallback for hosts that only serve this page plus
+     its assets folder. -->
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="application-name" content="Muse" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Muse" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="msapplication-TileColor" content="#0b0416" />
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
+<title>Muse Monster</title>
+<meta name="description" content="Muse Monster — your little purple desk monster. Tap him and talk: jokes, fun facts, Bucharest weather, music, movies, travel and little games, in English or Romanian." />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- Playful rounded type: Baloo 2 for his words and labels, Nunito for the rest.
+     Both ship latin-ext, so Romanian diacritics (ă â î ș ț) render in-font. -->
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700;800&family=Nunito:ital,wght@0,400;0,600;0,700;0,800;0,900;1,400;1,600;1,700&display=swap" rel="stylesheet">
+<!-- Muse's own voice, pre-recorded: warm up a few replies -->
+<link rel="preload" as="audio" href="assets/voice/joke-1.mp3">
+<link rel="preload" as="audio" href="assets/voice/fact-1.mp3">
+<link rel="preload" as="audio" href="assets/voice/game-start.mp3">
+<link rel="preload" as="audio" href="assets/voice/wyr-1.mp3">
+<style>
+  button, [role="button"], select, summary, input:not([type="checkbox"], [type="radio"]) { min-height: 2.25rem; }
+  * { box-sizing: border-box; }
+  :root{
+    --cream:#fdf6ec; --gold:#e8b34b;
+    --font-display:"Baloo 2","Nunito",system-ui,sans-serif;
+    --font-body:"Nunito",system-ui,sans-serif;
+  }
+  html,body{height:100%}
+  body{
+    margin:0; overflow:hidden; font-family:var(--font-body); color:var(--cream);
+    background:#0b0416;
+  }
+
+  /* ---------- the whole screen is the device ---------- */
+  .screen{
+    position:fixed; inset:0; overflow:hidden;
+    background:
+      radial-gradient(70vmax 55vmax at 50% 30%, rgba(124,58,237,.35), transparent 65%),
+      linear-gradient(180deg,#170a2a,#0b0416 75%);
+  }
+  /* on wider screens the portrait scene can't cover without cropping him,
+     so a blurred copy of his own poster fills the sides and he stands
+     full-height in the middle, edges melting into the blur */
+  .scene-bg{
+    position:absolute; inset:0; width:100%; height:100%; object-fit:cover;
+    filter:blur(56px) saturate(1.2) brightness(.34);
+    transform:scale(1.18); pointer-events:none;
+  }
+  .monster-video{
+    position:absolute; inset:0; width:100%; height:100%;
+    object-fit:cover; object-position:50% 50%;
+    background:#0b0416; pointer-events:none;
+    /* lifted a little so his feet clear the caption and wave below */
+    transform:translateY(-4.5vh); transform:translateY(-4.5dvh) scale(1.04);
+    transform-origin:50% 45%;
+  }
+  @media (min-aspect-ratio: 9/16){
+    .monster-video{
+      left:50%; right:auto; width:calc(100vh * 9 / 16); width:calc(100dvh * 9 / 16);
+      transform:translateX(-50%) translateY(-4vh);
+      transform:translateX(-50%) translateY(-4dvh) scale(1.07);
+      -webkit-mask-image:linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);
+      mask-image:linear-gradient(90deg,transparent,#000 11%,#000 89%,transparent);
+    }
+  }
+  /* gentle scrim so his words stay readable over the dark floor */
+  .screen::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+    background:linear-gradient(180deg,rgba(5,0,14,.35),transparent 16%,transparent 52%,rgba(5,0,14,.62) 86%,rgba(5,0,14,.8))}
+  /* while he speaks, a second loop of the same monster — mouth moving,
+     head bobbing, hands gesturing — crossfades over the idle loop */
+  .talking-video{opacity:0;transition:opacity .35s ease}
+  .screen[data-state="speaking"] .talking-video{opacity:1}
+  @media (prefers-reduced-motion: reduce){
+    .talking-video{transition:none}
+  }
+  /* tapping anywhere on him talks (and wakes the loop if the webview paused it) */
+  .monster-hit{position:absolute;z-index:2;inset:0;width:100%;height:100%;
+    padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .monster-hit:focus-visible{outline:2px solid #c48dff;outline-offset:-8px}
+
+  /* ---------- tiny corner toggles ---------- */
+  .toggles{
+    position:absolute; z-index:6;
+    top:calc(14px + env(safe-area-inset-top, 0px)); right:14px;
+    display:flex; gap:8px;
+  }
+  .toggle{
+    width:44px; height:44px; border-radius:50%; cursor:pointer;
+    border:1px solid rgba(255,255,255,.24);
+    background:rgba(20,8,36,.42); color:var(--cream);
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    font-family:var(--font-display); font-weight:700; font-size:.88rem; line-height:1;
+    display:grid; place-items:center; padding:0;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .toggle:active{transform:scale(.94)}
+  .toggle[aria-pressed="false"]{opacity:.45}
+  .toggle:focus-visible,.talk:focus-visible{outline:2px solid #c48dff;outline-offset:2px}
+
+  /* ---------- "put me on your phone": one small pill, top-left,
+     only until he's installed (or dismissed for this visit) ---------- */
+  .install-wrap{
+    position:absolute; z-index:6;
+    top:calc(14px + env(safe-area-inset-top, 0px)); left:14px;
+    display:flex; align-items:center; gap:6px;
+  }
+  .install-wrap[hidden]{display:none}
+  /* on a phone the top row already holds his three toggles, so the
+     pill takes its own row underneath instead of crowding them */
+  @media (max-width:560px){
+    .install-wrap{top:calc(64px + env(safe-area-inset-top, 0px))}
+  }
+  .install-btn{
+    display:flex; align-items:center; gap:7px; cursor:pointer;
+    min-height:44px; padding:0 15px; border-radius:999px;
+    border:1px solid rgba(255,255,255,.24);
+    background:rgba(20,8,36,.42); color:var(--cream);
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    font-family:var(--font-display); font-weight:700; font-size:.92rem; line-height:1;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .install-btn:active{transform:scale(.96)}
+  .install-dismiss{
+    width:44px; height:44px; border-radius:50%; cursor:pointer; padding:0;
+    border:1px solid rgba(255,255,255,.24);
+    background:rgba(20,8,36,.42); color:#c9a9ec;
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    font-family:var(--font-display); font-weight:700; font-size:1rem; line-height:1;
+    display:grid; place-items:center; -webkit-tap-highlight-color:transparent;
+  }
+  .install-dismiss:active{transform:scale(.94)}
+  .install-btn:focus-visible,.install-dismiss:focus-visible{outline:2px solid #c48dff;outline-offset:2px}
+  /* the install steps, in the same card as the microphone pop-up */
+  .install-steps{
+    margin:0 0 18px; padding:0; list-style:none; text-align:left;
+    display:flex; flex-direction:column; gap:11px;
+    font-size:.99rem; font-weight:600; line-height:1.45; color:#e6d5ff;
+  }
+  .install-steps li{display:flex; gap:11px; align-items:flex-start}
+  .install-steps .step-num{
+    flex:none; width:26px; height:26px; margin-top:1px; border-radius:50%;
+    display:grid; place-items:center;
+    font-family:var(--font-display); font-weight:700; font-size:.88rem; color:#fff;
+    background:linear-gradient(140deg,#8b46f0,#6d28d9 55%,#8e2434);
+    border:1px solid rgba(255,255,255,.35);
+  }
+  .install-note{
+    margin:0 0 20px; font-size:.92rem; font-weight:600; line-height:1.5; color:#c9a9ec;
+  }
+
+  /* ---------- the bottom: his words, the wave, one mic button ---------- */
+  .dock{
+    position:absolute; z-index:5; left:50%; transform:translateX(-50%); bottom:0;
+    width:min(94vw,620px);
+    display:flex; flex-direction:column; align-items:center; text-align:center;
+    padding:0 10px calc(16px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    pointer-events:none;
+  }
+  .caption{
+    display:flex; flex-direction:column; justify-content:flex-end; align-items:center;
+    gap:3px; min-height:4.7rem; max-width:100%;
+  }
+  .heard{margin:0;color:#c9a9ec;font-size:.94rem;font-weight:600;font-style:italic;line-height:1.35;
+    min-height:1.3em;overflow-wrap:anywhere;text-shadow:0 2px 14px rgba(0,0,0,.7)}
+  .said{margin:0;font-family:var(--font-display);font-weight:600;
+    font-size:clamp(1.06rem,2.4vh + .55rem,1.3rem);line-height:1.4;color:var(--cream);
+    max-width:36ch;overflow-wrap:anywhere;text-wrap:balance;
+    text-shadow:0 2px 20px rgba(0,0,0,.75)}
+  .heard.pop,.said.pop{animation:captionIn .45s ease both}
+  @keyframes captionIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+  .state-label{
+    margin:9px 0 0; min-height:1.45em;
+    font-family:var(--font-display); font-weight:600; font-size:1rem; line-height:1.3;
+    color:#e6c9ff; text-shadow:0 2px 14px rgba(0,0,0,.7);
+  }
+  /* Siri-style wave: layered glowing ribbons drawn on canvas (see the
+     wave engine in the script) — calm at idle, dancing while listening
+     or speaking */
+  .siri-wave{display:block;width:100%;height:58px;margin-top:-3px;pointer-events:none}
+  .talk{
+    pointer-events:auto; cursor:pointer; margin-top:-2px;
+    width:60px; height:60px; border-radius:50%; padding:0;
+    border:1px solid rgba(255,255,255,.38); color:#fff;
+    background:linear-gradient(140deg,#8b46f0,#6d28d9 55%,#8e2434);
+    box-shadow:0 12px 32px rgba(124,58,237,.55), inset 0 1px 0 rgba(255,255,255,.4);
+    display:grid; place-items:center;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .talk:active{transform:scale(.95)}
+  .screen[data-state="listening"] .talk{
+    background:linear-gradient(140deg,#f43f5e,#8e2434);
+    box-shadow:0 12px 32px rgba(225,29,72,.55), inset 0 1px 0 rgba(255,255,255,.4);
+    animation:micPulse 1.15s ease-in-out infinite;
+  }
+  .screen[data-state="speaking"] .talk{
+    box-shadow:0 12px 32px rgba(87,230,163,.38), 0 0 0 5px rgba(87,230,163,.16),
+      inset 0 1px 0 rgba(255,255,255,.4);
+  }
+  @keyframes micPulse{
+    0%,100%{box-shadow:0 12px 32px rgba(225,29,72,.5),0 0 0 0 rgba(244,63,94,.45)}
+    50%{box-shadow:0 12px 32px rgba(225,29,72,.5),0 0 0 13px rgba(244,63,94,0)}
+  }
+
+  /* typing is tucked behind the little keyboard toggle */
+  .type-row{
+    pointer-events:auto; display:flex; gap:8px;
+    width:min(100%,470px); margin-bottom:12px;
+  }
+  .type-row[hidden]{display:none}
+  .type-row input{
+    flex:1; min-width:0; border:1px solid rgba(255,255,255,.28);
+    background:rgba(12,4,24,.55); color:var(--cream); border-radius:999px;
+    padding:.68rem 1.05rem; font:inherit; font-size:.97rem;
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+  }
+  .type-row input::placeholder{color:#b79ad9}
+  .type-row input:focus-visible{outline:2px solid #c48dff;outline-offset:1px}
+  .type-row button{
+    border:0; border-radius:999px; padding:.68rem 1.15rem; cursor:pointer;
+    font-family:var(--font-display); font-weight:700; font-size:1rem; line-height:1.2;
+    background:var(--gold); color:#3a2403;
+  }
+  .type-row button:active{transform:scale(.96)}
+
+  /* ---------- first-run microphone pop-up ---------- */
+  .mic-overlay{
+    position:absolute; z-index:20; inset:0;
+    display:grid; place-items:center;
+    padding:20px 20px calc(20px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    background:rgba(8,2,18,.52);
+    -webkit-backdrop-filter:blur(7px) saturate(1.1); backdrop-filter:blur(7px) saturate(1.1);
+    animation:micFade .3s ease both;
+  }
+  .mic-overlay[hidden]{display:none}
+  @keyframes micFade{from{opacity:0}to{opacity:1}}
+  .mic-card{
+    width:min(100%,400px); text-align:center;
+    max-height:calc(100dvh - 40px); overflow-y:auto;
+    padding:30px 26px 22px; border-radius:30px;
+    border:1px solid rgba(255,255,255,.2);
+    background:linear-gradient(165deg,rgba(52,20,96,.94),rgba(17,5,36,.96) 72%);
+    box-shadow:0 30px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(168,85,247,.14),
+      inset 0 1px 0 rgba(255,255,255,.16);
+    animation:micPop .42s cubic-bezier(.2,1.35,.4,1) both;
+  }
+  @keyframes micPop{from{opacity:0;transform:translateY(18px) scale(.94)}to{opacity:1;transform:none}}
+  .mic-medallion{
+    position:relative; width:76px; height:76px; margin:0 auto 16px;
+    border-radius:50%; display:grid; place-items:center; color:#fff;
+    border:1px solid rgba(255,255,255,.4);
+    background:linear-gradient(140deg,#8b46f0,#6d28d9 55%,#8e2434);
+    box-shadow:0 14px 36px rgba(124,58,237,.55), inset 0 1px 0 rgba(255,255,255,.45);
+  }
+  .mic-medallion::before,.mic-medallion::after{
+    content:""; position:absolute; inset:0; border-radius:50%;
+    border:2px solid rgba(196,141,255,.55);
+    animation:micRing 2.1s ease-out infinite;
+  }
+  .mic-medallion::after{animation-delay:1.05s}
+  @keyframes micRing{
+    0%{transform:scale(1);opacity:.8}
+    100%{transform:scale(1.55);opacity:0}
+  }
+  .mic-overlay[data-mic-state="denied"] .mic-medallion{
+    background:linear-gradient(140deg,#f43f5e,#8e2434);
+    box-shadow:0 14px 36px rgba(225,29,72,.45), inset 0 1px 0 rgba(255,255,255,.45);
+  }
+  .mic-overlay[data-mic-state="denied"] .mic-medallion::before,
+  .mic-overlay[data-mic-state="denied"] .mic-medallion::after{animation:none;opacity:0}
+  .mic-title{
+    margin:0 0 8px; font-family:var(--font-display); font-weight:700;
+    font-size:1.72rem; line-height:1.15; color:var(--cream);
+  }
+  .mic-steps{margin-bottom:20px}
+  .mic-steps[hidden]{display:none}
+  .mic-body{
+    margin:0 auto 22px; max-width:32ch;
+    font-size:1rem; font-weight:600; line-height:1.5; color:#e6d5ff;
+  }
+  .mic-enable{
+    display:block; width:100%; min-height:56px; cursor:pointer;
+    border:1px solid rgba(255,255,255,.38); border-radius:999px; padding:.85rem 1.2rem;
+    font-family:var(--font-display); font-weight:700; font-size:1.14rem; line-height:1.2;
+    color:#fff; background:linear-gradient(140deg,#8b46f0,#6d28d9 55%,#8e2434);
+    box-shadow:0 12px 32px rgba(124,58,237,.5), inset 0 1px 0 rgba(255,255,255,.4);
+    -webkit-tap-highlight-color:transparent;
+  }
+  .mic-enable:active{transform:scale(.97)}
+  .mic-enable:disabled{opacity:.65;cursor:wait}
+  .mic-later{
+    display:block; width:100%; min-height:48px; margin-top:8px; cursor:pointer;
+    border:0; border-radius:999px; padding:.7rem 1.2rem; background:none;
+    font-family:var(--font-display); font-weight:600; font-size:1.02rem; line-height:1.2;
+    color:#c9a9ec; -webkit-tap-highlight-color:transparent;
+  }
+  .mic-later:active{transform:scale(.97)}
+  .mic-enable:focus-visible,.mic-later:focus-visible{outline:2px solid #c48dff;outline-offset:2px}
+  @media (prefers-reduced-motion: reduce){
+    .mic-overlay,.mic-card{animation:none}
+    .mic-medallion::before,.mic-medallion::after{animation:none;opacity:0}
+  }
+
+  /* ---------- waking up: a breath of splash, then he is simply there ---------- */
+  .boot{
+    position:absolute; z-index:30; inset:0; display:grid; place-items:end center;
+    background:#0b0416; transition:opacity .65s ease; pointer-events:none;
+  }
+  .boot img{position:absolute; inset:0; width:100%; height:100%; object-fit:cover}
+  .boot::after{content:""; position:absolute; inset:0;
+    background:linear-gradient(180deg,transparent 55%,rgba(5,0,14,.72))}
+  .boot-label{
+    position:relative; z-index:1; display:flex; align-items:center; gap:10px;
+    margin:0; padding:0 20px calc(34px + max(env(safe-area-inset-bottom, 0px), var(--bottom-padding, 0px)));
+    font-family:var(--font-display); font-weight:600; font-size:1.05rem; color:var(--cream);
+    text-shadow:0 2px 16px rgba(0,0,0,.8);
+  }
+  .boot-ring{
+    width:18px; height:18px; flex:none; border-radius:50%;
+    border:2.5px solid rgba(255,255,255,.28); border-top-color:#c48dff;
+    animation:bootSpin .8s linear infinite;
+  }
+  @keyframes bootSpin{to{transform:rotate(360deg)}}
+  .boot.done{opacity:0}
+  /* ---------- offline note: honest, brief, never in the way ---------- */
+  .net-pill{
+    position:absolute; z-index:7; left:50%; transform:translateX(-50%);
+    top:calc(68px + env(safe-area-inset-top, 0px));
+    width:min(92vw,460px); margin:0; padding:9px 16px; border-radius:999px;
+    border:1px solid rgba(255,255,255,.24); background:rgba(20,8,36,.58);
+    -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+    font-size:.9rem; font-weight:700; line-height:1.35; text-align:center; color:#e6d5ff;
+    pointer-events:none; animation:netIn .4s ease both;
+  }
+  .net-pill[hidden]{display:none}
+  @keyframes netIn{from{opacity:0;transform:translate(-50%,-6px)}to{opacity:1;transform:translate(-50%,0)}}
+  /* on a phone the install pill owns the second row; sit below it */
+  @media (max-width:560px){
+    .net-pill{top:calc(120px + env(safe-area-inset-top, 0px))}
+  }
+  @media (max-height:620px){
+    .siri-wave{height:42px}
+    .caption{min-height:3.6rem}
+    .state-label{margin-top:4px}
+    .talk{width:54px; height:54px}
+  }
+  @media (prefers-reduced-motion: reduce){
+    .boot{transition:none}
+    .boot-ring{animation:none}
+    .net-pill{animation:none}
+  }
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;
+    overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  @media (prefers-reduced-motion: reduce){
+    .heard,.said{animation:none !important}
+    .screen[data-state="listening"] .talk{animation:none}
+  }
+</style>
+</head>
+<body>
+<main class="screen" id="screen" data-state="idle">
+  <img class="scene-bg" id="sceneBg" src="assets/monster-poster.jpg" alt="" aria-hidden="true">
+  <!-- Muse's own avatar as one seamless animated loop filling the screen:
+       he breathes, blinks, waves hello, gestures and shuffles his feet,
+       then returns to his start pose. Muted + inline so it autoplays in
+       phone webviews; the poster is the loop's own first frame, so even
+       before it plays he stands there whole. -->
+  <video class="monster-video" id="monsterVideo" src="assets/purple-monster-loop.mp4"
+         poster="assets/monster-poster.jpg" autoplay muted loop playsinline
+         preload="auto" disablepictureinpicture aria-hidden="true" tabindex="-1"></video>
+  <!-- the same monster, talking: faded in only while he speaks (recorded
+       clips and browser voice alike), faded back out when he finishes -->
+  <video class="monster-video talking-video" id="talkingVideo" src="assets/purple-monster-talking.mp4"
+         poster="assets/monster-poster.jpg" muted loop playsinline
+         preload="metadata" disablepictureinpicture aria-hidden="true" tabindex="-1"></video>
+  <button class="monster-hit" id="monsterBtn" type="button" aria-label="Tap the monster to talk to Muse"></button>
+
+  <div class="install-wrap" id="installWrap" hidden>
+    <button class="install-btn" id="installBtn" type="button">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v11m0 0 4.5-4.5M12 14 7.5 9.5M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13A1.5 1.5 0 0 0 20 19.5V17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span id="installBtnText">Install on phone</span>
+    </button>
+    <button class="install-dismiss" id="installDismiss" type="button" aria-label="Dismiss install suggestion">×</button>
+  </div>
+
+  <div class="toggles">
+    <button class="toggle" id="langBtn" type="button" aria-label="Switch language between English and Romanian">EN</button>
+    <button class="toggle" id="soundBtn" type="button" aria-pressed="true" aria-label="Toggle spoken replies">♪</button>
+    <button class="toggle" id="typeBtn" type="button" aria-expanded="false" aria-label="Type instead of talking">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+
+  <div class="dock">
+    <form class="type-row" id="typeForm" hidden>
+      <input id="typeInput" type="text" autocomplete="off" placeholder="…or type to Muse" aria-label="Type a message to Muse">
+      <button type="submit">Send</button>
+    </form>
+
+    <div class="caption" aria-live="polite">
+      <p class="heard" id="heard"></p>
+      <p class="said" id="said"></p>
+    </div>
+
+    <p class="state-label" id="stateLabel">tap me and talk</p>
+    <canvas class="siri-wave" id="siriWave" aria-hidden="true"></canvas>
+
+    <button class="talk" id="talkBtn" type="button" aria-label="Tap to talk">
+      <svg width="25" height="25" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      <span class="sr-only" id="talkLabel">Tap to talk</span>
+    </button>
+  </div>
+
+  <!-- first-run pop-up: one tap here is what lets the browser ask for
+       the microphone (permission prompts need a real user gesture) -->
+  <div class="mic-overlay" id="micOverlay" data-mic-state="ask" hidden>
+    <div class="mic-card" role="dialog" aria-modal="true"
+         aria-labelledby="micTitle" aria-describedby="micBody">
+      <div class="mic-medallion" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+      </div>
+      <h2 class="mic-title" id="micTitle">Turn on my ears?</h2>
+      <p class="mic-body" id="micBody">I need your microphone so I can hear you talk. Tap below and allow it when your browser asks.</p>
+      <ol class="install-steps mic-steps" id="micSteps" hidden></ol>
+      <button class="mic-enable" id="micEnableBtn" type="button">Enable microphone</button>
+      <button class="mic-later" id="micLaterBtn" type="button">Not now</button>
+    </div>
+  </div>
+
+  <!-- how to install him, when the browser doesn't offer its own
+       one-tap install prompt -->
+  <div class="mic-overlay" id="installOverlay" hidden>
+    <div class="mic-card" role="dialog" aria-modal="true"
+         aria-labelledby="installTitle" aria-describedby="installNote">
+      <div class="mic-medallion" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M12 3v11m0 0 4.5-4.5M12 14 7.5 9.5M4 17v2.5A1.5 1.5 0 0 0 5.5 21h13A1.5 1.5 0 0 0 20 19.5V17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </div>
+      <h2 class="mic-title" id="installTitle">Put me on your phone</h2>
+      <ol class="install-steps" id="installSteps"></ol>
+      <p class="install-note" id="installNote"></p>
+      <button class="mic-enable" id="installCloseBtn" type="button">Got it</button>
+    </div>
+  </div>
+
+  <p class="net-pill" id="netPill" role="status" hidden></p>
+
+  <div class="boot" id="boot" aria-hidden="true">
+    <img src="assets/monster-poster.jpg" alt="">
+    <p class="boot-label"><span class="boot-ring"></span><span id="bootText">Muse is waking up…</span></p>
+  </div>
+
+  <audio id="voiceAudio" preload="auto"></audio>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  var screenEl=document.getElementById('screen'),
+      heardEl=document.getElementById('heard'), saidEl=document.getElementById('said'),
+      talkBtn=document.getElementById('talkBtn'),
+      talkLabel=document.getElementById('talkLabel'),
+      stateLabel=document.getElementById('stateLabel'),
+      langBtn=document.getElementById('langBtn'),
+      soundBtn=document.getElementById('soundBtn');
+
+  var lang=((navigator.language||'').toLowerCase().indexOf('ro')===0?'ro':'en'), soundOn=true, busy=false, recog=null, listening=false, audioCtx=null, curState='idle';
+  var reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var T={
+    en:{idle:'tap me and talk',listening:'listening… talk to me',thinking:'thinking…',speaking:'here you go',
+        tap:'Tap to talk',stop:'Tap to stop',
+        you:'You',placeholder:'…or type to Muse',
+        greet:'Hi Paul, hi Maria. I\u2019m your little desk Muse. Tap me and talk \u2014 ask for a joke, the weather, a game, or just say surprise me.'},
+    ro:{idle:'apasă-mă și vorbește cu mine',listening:'te ascult… vorbește',thinking:'mă gândesc…',speaking:'poftim',
+        tap:'Apasă și vorbește',stop:'Apasă ca să oprești',
+        you:'Tu',placeholder:'…sau scrie-i lui Muse',
+        greet:'Salut Paul, salut Maria. Sunt micul vostru Muse de birou. Apasă-mă și vorbește cu mine \u2014 cere o glumă, vremea, un joc, sau spune doar surprinde-mă.'}
+  };
+
+  /* his mouth moves while he speaks: the talking loop crossfades in on
+     'speaking' and back out on any other state, so it stays in sync
+     with recorded clips, the weather fragments and the browser voice */
+  var talkingVideo=document.getElementById('talkingVideo'), talkingStopTimer=null;
+  function startTalking(){
+    if(reducedMotion || !talkingVideo) return;
+    clearTimeout(talkingStopTimer);
+    try{
+      talkingVideo.muted=true;
+      if(talkingVideo.paused){
+        try{ talkingVideo.currentTime=0; }catch(e){}
+        var p=talkingVideo.play();
+        if(p && p.catch) p.catch(function(){ /* idle loop still stands there */ });
+      }
+    }catch(e){}
+  }
+  function stopTalking(){
+    if(!talkingVideo) return;
+    clearTimeout(talkingStopTimer);
+    /* let the crossfade finish before pausing, so he melts back */
+    talkingStopTimer=setTimeout(function(){
+      if(curState!=='speaking'){ try{ talkingVideo.pause(); }catch(e){} }
+    },420);
+  }
+  function setState(s){
+    curState=s;
+    screenEl.setAttribute('data-state',s);
+    if(s==='speaking') startTalking(); else stopTalking();
+    var t=T[lang];
+    stateLabel.textContent = s==='listening'?t.listening : s==='thinking'?t.thinking : s==='speaking'?t.speaking : t.idle;
+    talkLabel.textContent = s==='listening'?t.stop : t.tap;
+    talkBtn.setAttribute('aria-label', s==='listening'?t.stop : t.tap);
+  }
+
+  function pop(el){ el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+  function showHeard(text){
+    heardEl.textContent = text ? '\u201C'+text+'\u201D' : '';
+    if(text) pop(heardEl);
+  }
+  function showSaid(text){ saidEl.textContent=text; pop(saidEl); }
+
+  function ensureAudioCtx(){
+    try{
+      if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+      if(audioCtx.state==='suspended'){
+        var p=audioCtx.resume();
+        if(p && p.catch) p.catch(function(){});
+      }
+      return audioCtx;
+    }catch(e){ return null; }
+  }
+  function blip(freq,dur){
+    try{
+      if(!ensureAudioCtx()) return;
+      var o=audioCtx.createOscillator(), g=audioCtx.createGain();
+      o.type='sine'; o.frequency.value=freq;
+      g.gain.setValueAtTime(.12,audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);
+      o.connect(g); g.connect(audioCtx.destination);
+      o.start(); o.stop(audioCtx.currentTime+dur);
+    }catch(e){}
+  }
+
+  /* ---------- Siri-style wave ----------
+     Layered flowing ribbons (purple, pink, blue, teal) on one canvas,
+     tapered at the edges like Siri's. Calm and low at idle; while
+     listening it follows the real mic level through a Web Audio
+     analyser when the browser allows one, and while speaking it
+     follows the voice clip's level the same way — with a lively
+     simulated dance as fallback whenever an analyser isn't available
+     (Romanian browser voice, blocked mic stream, older webview). */
+  var siriCanvas=document.getElementById('siriWave'),
+      siriCtx=siriCanvas.getContext('2d'),
+      voiceAudioEl=document.getElementById('voiceAudio');
+  var waveEnergy=0.16, wavePhase=0, waveLast=0, waveRaf=0, waveVisible=true;
+  var waveW=0, waveH=68;
+  var micStream=null, micAnalyser=null, micSource=null;
+  var levelData=new Uint8Array(256);
+  var RIBBONS=[
+    {rgb:'168,85,247', amp:1.00, freq:1.55, speed: 1.00, width:2.6, phase:0.0},
+    {rgb:'236,72,153', amp:0.84, freq:2.05, speed:-1.35, width:2.3, phase:1.7},
+    {rgb:'59,130,246', amp:0.70, freq:2.65, speed: 1.75, width:2.1, phase:3.4},
+    {rgb:'45,212,191', amp:0.54, freq:3.35, speed:-2.15, width:1.9, phase:5.1},
+    {rgb:'216,180,254',amp:0.40, freq:4.15, speed: 2.60, width:1.6, phase:2.6}
+  ];
+
+  function analyserLevel(analyser,gain){
+    if(!analyser) return 0;
+    try{
+      analyser.getByteTimeDomainData(levelData);
+      var sum=0;
+      for(var i=0;i<levelData.length;i++){
+        var v=(levelData[i]-128)/128;
+        sum+=v*v;
+      }
+      return Math.min(1, Math.sqrt(sum/levelData.length)*gain);
+    }catch(e){ return 0; }
+  }
+
+  /* real mic level while listening (best effort: recognition keeps
+     working even if this second stream is refused) */
+  function startMicAnalyser(){
+    /* Android phones hand the microphone to one capturer at a time:
+       opening this second stream while speech recognition is using
+       the mic makes recognition fail there, so on Android the wave
+       dances simulated and recognition keeps the mic to itself */
+    if(/Android/i.test(navigator.userAgent||'')) return;
+    if(micStream || !navigator.mediaDevices ||
+       !navigator.mediaDevices.getUserMedia) return;
+    navigator.mediaDevices.getUserMedia(
+      {audio:{echoCancellation:true,noiseSuppression:true}}
+    ).then(function(stream){
+      if(!listening){ /* already done talking: hand the mic straight back */
+        stream.getTracks().forEach(function(t){ t.stop(); });
+        return;
+      }
+      micStream=stream;
+      try{
+        var ctx=ensureAudioCtx();
+        if(!ctx) throw new Error('no audio context');
+        micAnalyser=ctx.createAnalyser();
+        micAnalyser.fftSize=512;
+        micAnalyser.smoothingTimeConstant=0.55;
+        micSource=ctx.createMediaStreamSource(stream);
+        micSource.connect(micAnalyser);
+      }catch(e){ stopMicAnalyser(); }
+    }).catch(function(){ /* simulated wave it is */ });
+  }
+  function stopMicAnalyser(){
+    if(micSource){ try{ micSource.disconnect(); }catch(e){} micSource=null; }
+    micAnalyser=null;
+    if(micStream){
+      micStream.getTracks().forEach(function(t){ t.stop(); });
+      micStream=null;
+    }
+  }
+
+  /* NOTE: the voice element is deliberately NOT routed through Web
+     Audio for a level meter. createMediaElementSource reroutes the
+     element's output into the AudioContext, and speak() runs after
+     the thinking pause / recognition / weather fetch — outside the
+     tap — so on phones the context can be suspended (autoplay policy,
+     or interrupted by the microphone) and the clip then plays
+     silently while currentTime advances, defeating the watchdog.
+     The wave dances simulated while speaking instead; hearing him
+     matters more than metering him. */
+
+  function waveTarget(now){
+    if(curState==='listening'){
+      if(micAnalyser) return 0.28+analyserLevel(micAnalyser,5.5)*0.85;
+      return 0.72+0.20*Math.sin(now*0.006)+0.10*Math.sin(now*0.017);
+    }
+    if(curState==='speaking'){
+      return 0.78+0.20*Math.sin(now*0.009)+0.12*Math.sin(now*0.023+1.3);
+    }
+    if(curState==='thinking') return 0.38+0.13*Math.sin(now*0.005);
+    return 0.16; /* idle: calm, low, still breathing */
+  }
+
+  function sizeWave(){
+    var dpr=Math.min(2,window.devicePixelRatio||1);
+    waveW=siriCanvas.clientWidth||300;
+    waveH=siriCanvas.clientHeight||68;
+    siriCanvas.width=Math.round(waveW*dpr);
+    siriCanvas.height=Math.round(waveH*dpr);
+    siriCtx.setTransform(dpr,0,0,dpr,0,0);
+    if(reducedMotion) drawWave(performance.now(),true);
+  }
+
+  function drawWave(now,still){
+    var target=still?0.2:waveTarget(now);
+    /* rise fast when he hears/says something, settle back gently */
+    var k=target>waveEnergy?0.22:0.055;
+    waveEnergy+=(target-waveEnergy)*k;
+    if(still) waveEnergy=0.2;
+
+    var W=waveW,H=waveH,mid=H/2;
+    siriCtx.clearRect(0,0,W,H);
+    siriCtx.globalCompositeOperation='lighter';
+    siriCtx.lineCap='round';
+    siriCtx.lineJoin='round';
+
+    /* soft pool of light under the ribbons, brighter as they dance */
+    var glow=siriCtx.createRadialGradient(W/2,mid,0,W/2,mid,W*0.46);
+    glow.addColorStop(0,'rgba(168,85,247,'+(0.10+waveEnergy*0.20).toFixed(3)+')');
+    glow.addColorStop(0.6,'rgba(236,72,153,'+(0.04+waveEnergy*0.08).toFixed(3)+')');
+    glow.addColorStop(1,'rgba(59,130,246,0)');
+    siriCtx.save();
+    siriCtx.translate(W/2,mid);
+    siriCtx.scale(1,0.32);
+    siriCtx.translate(-W/2,-mid);
+    siriCtx.fillStyle=glow;
+    siriCtx.beginPath();
+    siriCtx.arc(W/2,mid,W*0.46,0,Math.PI*2);
+    siriCtx.fill();
+    siriCtx.restore();
+
+    var step=Math.max(3,W/130);
+    for(var r=0;r<RIBBONS.length;r++){
+      var rib=RIBBONS[r];
+      var pts=[];
+      for(var x=0;x<=W;x+=step){
+        var u=x/W;
+        /* Siri taper: ribbons meet at both ends, bloom in the middle */
+        var env=Math.pow(Math.sin(Math.PI*u),1.25);
+        var y=mid+env*waveEnergy*H*0.42*rib.amp*(
+          Math.sin(u*Math.PI*2*rib.freq+wavePhase*rib.speed+rib.phase)*0.72+
+          Math.sin(u*Math.PI*2*rib.freq*1.9-wavePhase*rib.speed*1.4+rib.phase*2.1)*0.28
+        );
+        pts.push([x,y]);
+      }
+      /* glow passes, then the bright core line */
+      var passes=[[rib.width*4.2,0.07],[rib.width*2.1,0.16],[rib.width,0.92]];
+      for(var p=0;p<passes.length;p++){
+        siriCtx.beginPath();
+        siriCtx.moveTo(pts[0][0],pts[0][1]);
+        for(var i=1;i<pts.length;i++) siriCtx.lineTo(pts[i][0],pts[i][1]);
+        siriCtx.strokeStyle='rgba('+rib.rgb+','+passes[p][1]+')';
+        siriCtx.lineWidth=passes[p][0];
+        siriCtx.stroke();
+      }
+    }
+    siriCtx.globalCompositeOperation='source-over';
+  }
+
+  function waveFrame(now){
+    waveRaf=0;
+    if(!waveVisible || document.hidden) return;
+    var dt=Math.min(0.05,(now-waveLast)/1000||0.016);
+    waveLast=now;
+    wavePhase+=dt*(0.85+waveEnergy*2.6);
+    drawWave(now,false);
+    waveRaf=requestAnimationFrame(waveFrame);
+  }
+  function startWave(){
+    if(reducedMotion || waveRaf || !waveVisible || document.hidden) return;
+    waveLast=performance.now();
+    waveRaf=requestAnimationFrame(waveFrame);
+  }
+  sizeWave();
+  if(window.ResizeObserver) new ResizeObserver(sizeWave).observe(siriCanvas);
+  else window.addEventListener('resize',sizeWave);
+  if(window.IntersectionObserver){
+    new IntersectionObserver(function(entries){
+      waveVisible=entries[0].isIntersecting;
+      if(waveVisible) startWave();
+    }).observe(siriCanvas);
+  }
+  document.addEventListener('visibilitychange',startWave);
+  /* the microphone can leave the context suspended/interrupted; any
+     tap is a chance to wake it so his blips stay audible */
+  document.addEventListener('pointerdown',function(){
+    if(audioCtx && audioCtx.state!=='running') ensureAudioCtx();
+  });
+  startWave();
+
+  /* ---------- his conversation: a bit of everything ---------- */
+  var CONTENT={
+    en:{
+      jokes:[
+        'Why did the scarecrow win an award? Because he was outstanding in his field.',
+        'Parallel lines have so much in common. Shame they\u2019ll never meet.',
+        'Why was the computer cold? It left its Windows open.',
+        'Why can\u2019t a bicycle stand up by itself? It\u2019s two-tired.',
+        'I told my suitcase there would be no holiday this year. Now I\u2019m dealing with emotional baggage.',
+        'Why did the coffee file a police report? It got mugged.',
+        'Why do cows have hooves instead of feet? Because they lactose.',
+        'Why did the math book look so sad? It had too many problems.'],
+      facts:[
+        'An octopus has three hearts, and two of them stop beating when it swims.',
+        'Honey never really spoils \u2014 pots of it found in ancient Egyptian tombs were still edible.',
+        'Botanically speaking, bananas are berries, but strawberries are not.',
+        'Sea otters hold hands while they sleep so they don\u2019t drift away from each other.',
+        'Wombat poop is cube-shaped. Nature has a sense of humour.',
+        'A day on Venus is longer than a year on Venus.',
+        'Your nose can distinguish more than a trillion different smells.',
+        'Bananas are slightly radioactive, because they contain potassium.'],
+      wyr:[
+        'Would you rather be able to fly, or be invisible?',
+        'Would you rather live in a beach house or a mountain cabin?',
+        'Would you rather travel to the past or to the future?',
+        'Would you rather always have to sing instead of speak, or dance everywhere you go?',
+        'Would you rather have a personal chef, or a personal driver?',
+        'Would you rather explore the deep ocean, or outer space?'],
+      compliments:[
+        'You have excellent taste in desk monsters. That\u2019s a rare and valuable quality.',
+        'You ask better questions than most humans I meet. Keep going.',
+        'Somewhere out there, a houseplant is thriving purely because you believe in it.',
+        'If being kind were an Olympic sport, you would at least make the final.',
+        'You make this desk a much better neighbourhood.'],
+      ideas:[
+        'Learn five words of a language you\u2019ve never spoken. Just five \u2014 it\u2019s a tiny door opening.',
+        'Cook a dish from a country you\u2019ve never visited, and eat it like a local would.',
+        'Take a photo walk: twenty minutes, and only photograph things that are red.',
+        'Write a letter to yourself one year from now. Seal it. Future you will love it.',
+        'Put on a song you loved ten years ago, and do absolutely nothing else until it ends.',
+        'Send someone a message you have been meaning to send for weeks. Future you says thanks.']
+    },
+    ro:{
+      jokes:[
+        'De ce a câștigat sperietoarea de ciori un premiu? Pentru că era remarcabilă în domeniul ei.',
+        'Liniile paralele au atâtea în comun. Păcat că nu se vor întâlni niciodată.',
+        'De ce îi era frig calculatorului? Își lăsase ferestrele deschise.',
+        'De ce nu poate bicicleta să stea singură în picioare? Pentru că are două roți obosite.',
+        'I-am spus valizei că anul ăsta nu plecăm în vacanță. Acum am de-a face cu bagaje emoționale.',
+        'De ce a depus cafeaua o plângere la poliție? Pentru că a fost jefuită.',
+        'De ce au vacile copite în loc de picioare? Pentru că nu suportă lactoza.',
+        'De ce părea cartea de matematică atât de tristă? Avea prea multe probleme.'],
+      facts:[
+        'Caracatița are trei inimi, iar două dintre ele se opresc când înoată.',
+        'Mierea nu se strică niciodată cu adevărat \u2014 borcane găsite în morminte egiptene antice erau încă comestibile.',
+        'Botanic vorbind, bananele sunt fructe de pădure, dar căpșunile nu sunt.',
+        'Vidrele de mare se țin de lăbuțe în somn, ca să nu se îndepărteze una de alta.',
+        'Excrementele de wombat au formă de cub. Natura are simțul umorului.',
+        'O zi pe Venus e mai lungă decât un an pe Venus.',
+        'Nasul tău poate distinge mai mult de un trilion de mirosuri diferite.',
+        'Bananele sunt ușor radioactive, pentru că au potasiu.'],
+      wyr:[
+        'Ce ai alege: să poți zbura sau să fii invizibil?',
+        'Ce ai alege: o casă pe plajă sau o cabană la munte?',
+        'Ce ai alege: să călătorești în trecut sau în viitor?',
+        'Ce ai alege: să cânți mereu în loc să vorbești, sau să dansezi oriunde mergi?',
+        'Ce ai alege: un bucătar personal sau un șofer personal?',
+        'Ce ai alege: să explorezi adâncul oceanului sau spațiul cosmic?'],
+      compliments:[
+        'Ai un gust excelent la monstruleți de birou. E o calitate rară și valoroasă.',
+        'Pui întrebări mai bune decât majoritatea oamenilor pe care îi întâlnesc. Continuă.',
+        'Undeva, o plantă de apartament prosperă doar pentru că tu crezi în ea.',
+        'Dacă bunătatea ar fi sport olimpic, ai ajunge cel puțin în finală.',
+        'Faci biroul ăsta un cartier mult mai bun.'],
+      ideas:[
+        'Învață cinci cuvinte dintr-o limbă pe care n-ai vorbit-o niciodată. Doar cinci \u2014 e o ușă mică ce se deschide.',
+        'Gătește un fel de mâncare dintr-o țară în care n-ai fost niciodată și mănâncă-l ca un localnic.',
+        'Fă o plimbare foto: douăzeci de minute, și fotografiază doar lucruri roșii.',
+        'Scrie-ți o scrisoare pentru peste un an. Sigileaz-o. Tu cel din viitor o s-o adori.',
+        'Pune o melodie pe care o iubeai acum zece ani și nu fă absolut nimic altceva până se termină.',
+        'Trimite cuiva mesajul pe care voiai să-l trimiți de săptămâni. Tu cel din viitor îți mulțumește.']
+    }
+  };
+  var rot={jokes:0,facts:0,wyr:0,compliments:0,ideas:0};
+  var game=null, pendingWyr=false, lastKind=null, fallbackRot=0;
+  function pick(kind){
+    var arr=CONTENT[lang][kind];
+    var v=arr[rot[kind]%arr.length];
+    rot[kind]++;
+    lastKind=kind;
+    if(kind==='wyr') pendingWyr=true;
+    return v;
+  }
+  var FALLBACKS={
+    en:['Hmm, that one is new to me. Try me on the weather, a joke, a fun fact, music, movies, or a quick game \u2014 which one?',
+        'I don\u2019t have an answer for that yet, but I am very good company. Ask me for a joke, a fun fact, the time, or say surprise me.',
+        'That is beyond my little purple brain for now. How about a would-you-rather, an idea for today, or the Bucharest weather?'],
+    ro:['Hmm, asta e nouă pentru mine. Încearcă-mă cu vremea, o glumă, un fapt curios, muzică, filme sau un joc scurt \u2014 ce alegi?',
+        'N-am încă un răspuns pentru asta, dar sunt o companie foarte bună. Cere-mi o glumă, un fapt curios, ora, sau spune surprinde-mă.',
+        'Asta depășește deocamdată micul meu creier mov. Ce zici de un \u201Ece ai alege\u201D, o idee pentru azi sau vremea din București?']
+  };
+  /* Understanding him: matching is diacritic-insensitive, so "vremea în
+     București", "vremea in bucuresti" and "VREMEA" all land the same way,
+     and short words are matched with their spaces (" eat ", " hi ") so
+     they can't hide inside bigger words — "weather" contains "eat", which
+     is how a weather question used to get a food answer. */
+  function normCore(s){
+    return String(s).toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+      .replace(/[\u2019\u2018]/g,"'")
+      .replace(/[-–—]/g,' ')
+      .replace(/[?!.,;:"()]/g,' ')
+      .replace(/\s+/g,' ');
+  }
+  function norm(s){ return ' '+normCore(s).trim()+' '; }
+
+  /* If he talks Romanian while the monster is set to English (or the other
+     way round), follow him: reply in his language and listen in it next
+     time, instead of answering a garbled question with something else. */
+  var RO_MARKERS=[' cum',' ce ',' vremea',' vreme',' bucuresti',' salut',' buna',
+    ' multum',' mersi',' glum',' ploua',' ninge',' grade',' afara',' azi',
+    ' astazi',' maine',' cine',' esti',' faci',' ghic',' spune',' vreau',
+    ' sunt',' este',' ceasul',' zbor',' invizibil',' plaja',' munte',' joc',
+    ' carte',' cafea',' animale',' spatiu',' stele',' weekend',' vis',
+    ' ajutor',' surprinde',' bucurestiul',' inca una'];
+  var EN_MARKERS=[' weather',' what',' how',' tell',' joke',' hello',' thank',
+    ' thanks',' please',' temperature',' today',' your',' guess',' music',
+    ' movie',' raining',' snowing',' degrees',' outside',' forecast',' time',
+    ' you ',' the ',' fly',' invisible',' beach',' mountain',' book',
+    ' coffee',' animal',' space',' stars',' dream',' help',' surprise',
+    ' weekend',' another'];
+  function detectLang(text){
+    var q=norm(text), roScore=0, enScore=0, i;
+    if(/[ăâîșşțţĂÂÎȘŞȚŢ]/.test(text)) roScore+=2;
+    for(i=0;i<RO_MARKERS.length;i++) if(q.indexOf(RO_MARKERS[i])>-1) roScore++;
+    for(i=0;i<EN_MARKERS.length;i++) if(q.indexOf(EN_MARKERS[i])>-1) enScore++;
+    if(roScore>enScore) return 'ro';
+    if(enScore>roScore) return 'en';
+    return null;
+  }
+
+  /* ---------- real Bucharest weather, live from Open-Meteo (no key) ---------- */
+  var WEATHER_URL='https://api.open-meteo.com/v1/forecast?latitude=44.4268&longitude=26.1025&current=temperature_2m,weather_code,wind_speed_10m&timezone=Europe%2FBucharest';
+  function conditionKey(code){
+    if(code===0) return 'clear';
+    if(code===1) return 'mostly-clear';
+    if(code===2) return 'partly-cloudy';
+    if(code===3) return 'overcast';
+    if(code===45||code===48) return 'foggy';
+    if(code===51||code===53||code===55||code===56||code===57) return 'drizzling';
+    if(code===61||code===63||code===65||code===66||code===67) return 'raining';
+    if(code===71||code===73||code===75||code===77||code===85||code===86) return 'snowing';
+    if(code===80||code===81||code===82) return 'showery';
+    if(code===95||code===96||code===99) return 'stormy';
+    return 'changeable';
+  }
+  var CONDITION_RO={'clear':'cer senin','mostly-clear':'mai mult senin',
+    'partly-cloudy':'parțial noros','overcast':'înnorat','foggy':'ceață',
+    'drizzling':'burniță','raining':'ploaie','snowing':'ninsoare',
+    'showery':'averse de ploaie','stormy':'furtună',
+    'changeable':'vreme schimbătoare'};
+  function conditionText(code,ro){
+    var key=conditionKey(code);
+    return ro?CONDITION_RO[key]:key.replace('-',' ');
+  }
+  function adviceKey(cur){
+    var code=cur.weather_code, temp=Math.round(cur.temperature_2m);
+    var rainy=(code>=51&&code<=67)||(code>=80&&code<=82)||code>=95;
+    var snowy=(code>=71&&code<=77)||code===85||code===86;
+    if(rainy) return 'umbrella';
+    if(snowy) return 'roads';
+    if(temp<=0) return 'wrap';
+    if(temp<10) return 'jacket';
+    if(temp>=28) return 'water';
+    return null;
+  }
+  var ADVICE_EN={umbrella:' Take an umbrella if you head out.',
+    roads:' Mind the roads if you head out.',
+    wrap:' Wrap up warm if you head out.',
+    jacket:' Take a jacket if you head out.',
+    water:' Drink water and look for shade.'};
+  var ADVICE_RO={umbrella:' Ia-ți umbrela dacă ieși.',
+    roads:' Ai grijă pe drumuri dacă ieși.',
+    wrap:' Îmbracă-te gros dacă ieși.',
+    jacket:' Ia-ți o geacă dacă ieși.',
+    water:' Bea apă și caută umbra.'};
+  /* English weather in Muse's own recorded voice: the live line is
+     assembled from pre-recorded fragments (assets/voice/wx-*.mp3) —
+     intro, the temperature, the condition, the wind, the advice —
+     played back to back as one sentence. The caption below is worded
+     to match those fragments exactly. Wind is rounded to the nearest
+     five ("about") so a handful of number clips covers it. */
+  function weatherParts(cur){
+    var temp=Math.round(cur.temperature_2m);
+    var wind=Math.round(cur.wind_speed_10m/5)*5;
+    if(temp<-20||temp>45||wind>80) return null; /* outside the recordings */
+    var parts=['wx-intro',
+      'wx-temp-'+(temp<0?'m'+Math.abs(temp):temp),
+      'wx-cond-'+conditionKey(cur.weather_code)];
+    if(cur.wind_speed_10m<3) parts.push('wx-wind-calm');
+    else parts.push('wx-wind-intro','wx-wind-'+Math.max(5,wind),'wx-wind-unit');
+    var advice=adviceKey(cur);
+    if(advice) parts.push('wx-advice-'+advice);
+    return parts;
+  }
+  function weatherLine(cur,ro){
+    var temp=Math.round(cur.temperature_2m);
+    if(temp===0) temp=0; /* no "minus zero" */
+    var wind=Math.round(cur.wind_speed_10m);
+    var code=cur.weather_code;
+    var tempWords=(temp<0?'minus ':'')+Math.abs(temp)+
+      (ro?(Math.abs(temp)===1?' grad':' grade')
+         :(Math.abs(temp)===1?' degree':' degrees'));
+    var advice=adviceKey(cur);
+    if(ro){
+      var roLine='În București sunt '+tempWords+' și '+conditionText(code,true)+
+        ' acum, cu vânt de '+wind+(wind===1?' kilometru':' kilometri')+' pe oră.';
+      if(advice) roLine+=ADVICE_RO[advice];
+      return roLine;
+    }
+    /* worded to match the recorded fragments exactly */
+    var windAbout=Math.max(5,Math.round(cur.wind_speed_10m/5)*5);
+    var line='In Bucharest right now, it\u2019s '+tempWords+' and '+
+      conditionText(code,false)+'. '+
+      (cur.wind_speed_10m<3
+        ? 'The wind is calm.'
+        : 'The wind is at about '+windAbout+' kilometres per hour.');
+    if(advice) line+=ADVICE_EN[advice];
+    return line;
+  }
+  function fetchWeather(){
+    var ro=lang==='ro';
+    var fail=ro
+      ? 'Am încercat să verific vremea în București, dar nu am reușit să ajung la prognoză acum. Mai întreabă-mă peste puțin.'
+      : 'I tried to check the Bucharest weather just now, but I couldn\u2019t reach the forecast. Ask me again in a moment.';
+    var failResult={line:fail,parts:ro?null:['wx-fail']};
+    if(!window.fetch || !window.Promise) return Promise.resolve(failResult);
+    var req=fetch(WEATHER_URL,{cache:'no-store'}).then(function(r){
+        if(!r.ok) throw new Error('weather '+r.status);
+        return r.json();
+      }).then(function(data){
+        var cur=data&&data.current;
+        if(!cur||typeof cur.temperature_2m!=='number'||
+           typeof cur.weather_code!=='number'||
+           typeof cur.wind_speed_10m!=='number')
+          throw new Error('bad weather data');
+        return {line:weatherLine(cur,ro),parts:ro?null:weatherParts(cur)};
+      });
+    var timeout=new Promise(function(resolve){
+      setTimeout(function(){ resolve(failResult); },7000);
+    });
+    return Promise.race([req,timeout]).catch(function(){ return failResult; });
+  }
+
+  function answer(qRaw){
+    var q=norm(qRaw);
+    var ro=lang==='ro';
+    function has(){
+      for(var i=0;i<arguments.length;i++)
+        if(q.indexOf(normCore(arguments[i]))>-1) return true;
+      return false;
+    }
+
+    /* guess-a-number game in progress */
+    if(game!==null){
+      if(has('give up','renunt','spune tu')){
+        var was=game; game=null;
+        return ro?'Era '+was+'. Bun joc! Mai vrei o rundă? Spune \u201Eghicim un număr\u201D.'
+                 :'It was '+was+'. Good game! Want another round? Say \u201Cguess a number\u201D.';
+      }
+      var m=q.match(/\d+/);
+      if(m){
+        var n=parseInt(m[0],10);
+        if(n===game){ game=null;
+          return ro?'Exact, ai ghicit! Ești oficial mai deștept decât un monstruleț mov.'
+                   :'Exactly, you got it! You are officially smarter than a purple monster.'; }
+        return n<game
+          ? (ro?'Mai mare. Încearcă din nou.':'Higher. Try again.')
+          : (ro?'Mai mic. Încearcă din nou.':'Lower. Try again.');
+      }
+    }
+    /* answering a would-you-rather */
+    if(pendingWyr && has('first','second','prima','a doua','fly','invisible','beach','mountain','sing','dance','past','future',
+                          'chef','driver','ocean','outer space',
+                          'zbor','invizibil','plaja','munte','cant','dansez','trecut','viitor',
+                          'bucatar','sofer','spatiul cosmic')){
+      pendingWyr=false;
+      return ro?'Alegere bună. Eu încă mă gândesc la a mea \u2014 monstruleții sunt indeciși. Mai vrei una?'
+               :'Good choice. I\u2019m still deciding mine \u2014 monsters are indecisive. Want another one?';
+    }
+
+    /* "another one" keeps the good thing going */
+    if(lastKind && has('another','one more','again please','inca una','inca unul',
+                       'mai zi','mai spune','mai vreau una','da te rog') &&
+       !has('joke','fact','glum','curios','idea','idee','compliment',
+            'would you rather','ce ai alege')){
+      return pick(lastKind);
+    }
+    /* what he can do, and the surprise button that isn't a button */
+    if(has('what can you do','help me',' help ','ce poti face','ce stii sa faci',
+           'ajutor','cu ce ma poti ajuta','ce pot sa te intreb'))
+      return ro?'Pot spune glume și fapte curioase, verifica vremea din București, spune ora, juca \u201Eghicim un număr\u201D și \u201Ece ai alege\u201D, și vorbi despre muzică, filme, călătorii, mâncare, cărți, cafea și multe altele. Ce sună bine?'
+               :'I can tell jokes and fun facts, check the Bucharest weather, tell the time, play guess-a-number and would-you-rather, and chat about music, movies, travel, food, books, coffee and more. What sounds good?';
+    if(has('surprise me','surprise','surprinde'))
+      return pick(['jokes','facts','ideas','compliments','wyr'][Math.floor(Math.random()*5)]);
+
+    /* weather first, before any topic that could steal it: the reply is
+       fetched live (see fetchWeather), so answer() hands back a marker
+       and ask() speaks the real numbers when they arrive */
+    if(has('vreme','temperatura','prognoza','meteo','ploua','ploaie','ninge',
+           'ninsoare','zapada','cate grade','grade sunt','grade afara',
+           'cum e afara','cum este afara','frig afara','cald afara',
+           'e frig','este frig','e cald','este cald','e soare','este soare',
+           'innorat','bate vantul','umbrela','cum e in bucuresti',
+           'cum este in bucuresti',
+           'weather','temperature','forecast','raining','rainy','will it rain',
+           'snowing','will it snow','sunny','cloudy','degrees','how cold',
+           'how hot','cold outside','hot outside','warm outside','umbrella',
+           'is it cold','is it hot','is it warm','outside today'))
+      return {weather:true};
+
+    /* the clock and the calendar, before "today"/"azi" can turn them
+       into a plan for the day */
+    if(has('what time','time is it','cat e ceasul','cat este ceasul',
+           'cat e ora','ce ora e','ce ora este','ora cat e','spune mi ora',
+           'spune mi ceasul')){
+      var nowD=new Date();
+      var hh=('0'+nowD.getHours()).slice(-2)+':'+('0'+nowD.getMinutes()).slice(-2);
+      return (ro?'E ':'It\u2019s ')+hh+(ro?' acum.':' right now.');
+    }
+    if(has('what day','ce zi','what date','ce data','data de azi',
+           'data de astazi',"today's date",'zi e azi','ziua de azi',
+           'in ce zi suntem','what is today'))
+      return ro?'Azi e '+new Date().toLocaleDateString('ro-RO',{weekday:'long',day:'numeric',month:'long'})+'.'
+               :'Today is '+new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})+'.';
+
+    /* who he is, and how he is */
+    if(has('who are you','your name','what are you','cine esti',
+           'cum te cheama','cum te numesti','numele tau','ce esti tu'))
+      return ro?'Sunt Muse, monstrulețul vostru mov de birou. Locuiesc aici, ascult, și am mereu o glumă sau o întrebare pregătită.'
+               :'I am Muse, your little purple desk monster. I live here, I listen, and I always have a joke or a question ready.';
+    if(has('how are you','how is it going',"how's it going",'how do you feel',
+           'how are things','ce mai faci','ce faci','cum esti','cum te simti',
+           'ce mai zici','cum iti merge'))
+      return ro?'Foarte bine, mulțumesc! Am dormit cu ochii deschiși, ca de obicei. Tu cum ești azi?'
+               :'Very well, thank you! I slept with my eyes open, as usual. How are you today?';
+
+    if(has('guess','ghicim','ghiceste','play a game','joc','numar')){
+      game=1+Math.floor(Math.random()*10);
+      return ro?'Bine, m-am gândit la un număr între 1 și 10. Ghicește!'
+               :'Alright, I\u2019m thinking of a number between 1 and 10. Guess!';
+    }
+    if(has('would you rather','ce ai alege')){
+      pendingWyr=true;
+      return pick('wyr');
+    }
+    if(has('joke','funny','glum','make me laugh','sa rad','sa radem')) return pick('jokes');
+    if(has('fact','curios','stiai','interesting','interesant')) return pick('facts');
+    if(has('compliment','nice thing','frumos despre mine','lauda')) return pick('compliments');
+    if(has('idea','idee','bored','plictis','ce sa fac','what should i do')) return pick('ideas');
+
+    if(has('sad','trist','feeling down','feel down','ma simt rau','bad day','zi proasta'))
+      return ro?'Îmi pare rău. Vrei o glumă, un fapt curios sau doar să stăm puțin în liniște împreună?'
+               :'I\u2019m sorry to hear that. Want a joke, a fun fact, or shall we just sit quietly together a moment?';
+    if(has('tired','obosit','sleepy','mi e somn','somn'))
+      return ro?'Atunci încetinim. Un ceai, o pauză scurtă și mai puține ecrane \u2014 eu veghez aici.'
+               :'Then we slow down. A tea, a short break, fewer screens \u2014 I\u2019ll keep watch here.';
+    if(has('happy','fericit','feel great','ma simt bine','ma simt minunat','bucuros'))
+      return ro?'Asta îmi place să aud! Energia bună e contagioasă, chiar și pentru monstruleți.'
+               :'That\u2019s what I like to hear! Good energy is contagious, even for monsters.';
+    if(has('stressed','stresat','anxious','anxios','nervos','panic'))
+      return ro?'Respiră adânc cu mine: inspiră\u2026 expiră\u2026 Mai bine? Sunt aici, nu plec nicăieri.'
+               :'Breathe with me: in\u2026 and out\u2026 Better? I\u2019m right here, not going anywhere.';
+
+    if(has('music','song','muzic','cantec','melodie','playlist','ce sa ascult'))
+      return ro?'Depinde de stare: jazz liniștit pentru dimineață, ceva cu ritm pentru energie, sau o baladă veche pentru seară. Ce stare ai acum?'
+               :'Depends on the mood: soft jazz for the morning, something with a beat for energy, an old ballad for the evening. What mood are you in?';
+    if(has('movie','film','watch something','sa vad','ce sa vad','ce vad'))
+      return ro?'Trei direcții: o comedie clasică dacă vrei să râzi, un film de animație frumos dacă vrei să visezi, sau un thriller bun dacă vrei tensiune. Ce alegi?'
+               :'Three directions: a classic comedy if you want to laugh, a beautiful animated film if you want to dream, or a good thriller for tension. Which one?';
+    if(has('travel','trip','holiday','vacation','calator','vacanta','plec',
+           'unde sa merg','where should i go'))
+      return ro?'Mare, munte sau un oraș nou? Eu votez pentru locul unde micul dejun e cel mai bun. Unde ai vrea să ajungi anul ăsta?'
+               :'Sea, mountains, or a new city? I vote for wherever breakfast is best. Where would you love to end up this year?';
+    if(has('food','hungry',' eat ','eating','what to eat','cook','recipe',
+           'mancare','mananc','foame','gatesc','reteta'))
+      return ro?'Dulce sau sărat? Dacă e sărat: paste simple cu usturoi și ulei de măsline, gata în zece minute. Dacă e dulce: fructe cu iaurt și miere.'
+               :'Sweet or savoury? Savoury: simple pasta with garlic and olive oil, done in ten minutes. Sweet: fruit with yoghurt and honey.';
+
+    if(has('bucharest','bucurestiul','bucuresti','orasul nostru','our city'))
+      return ro?'Bucureștiul e orașul nostru \u2014 străzi vechi, copaci mari și parcuri care par fără sfârșit. Care e colțul tău preferat din el?'
+               :'Bucharest is our city \u2014 old streets, big trees, and parks that seem to go on forever. What is your favourite corner of it?';
+    if(has('book','reading',' read ','carte','carti','citesc','citit','lectura'))
+      return ro?'O carte bună e o ușă pe care o poți purta cu tine. Ai chef de o poveste care să te înghită cu totul, sau de ceva scurt și luminos înainte de somn?'
+               :'A good book is a door you can carry. Are you in the mood for a story that swallows you whole, or something short and bright before sleep?';
+    if(has('coffee','espresso','cafea','cafeaua','cappuccino'))
+      return ro?'Întâi cafeaua, apoi deciziile \u2014 asta e filosofia mea, și eu nici măcar nu beau. Tu cum o bei?'
+               :'Coffee first, decisions second \u2014 that is my philosophy, and I do not even drink it. How do you take yours?';
+    if(has('animal',' dog ',' cat ','pet','caine','pisica','animale'))
+      return ro?'Animalele sunt o companie excelentă. Câinii cred că ești minunat, pisicile cred că ele sunt minunate, și de obicei amândoi au dreptate. Ai un preferat?'
+               :'Animals are excellent company. Dogs think you are wonderful, cats think they are wonderful, and both are usually right. Do you have a favourite?';
+    if(has('space','planet','stars',' moon ','spatiu','planeta','stele',' luna ','univers'))
+      return ro?'Undeva deasupra Bucureștiului chiar acum, un satelit își face liniștit treaba. Dacă ai putea vizita o planetă, care ar fi?'
+               :'Somewhere above Bucharest right now, a satellite is quietly doing its job. If you could visit one planet, which would it be?';
+    if(has('weekend','sambata','duminica','saturday','sunday'))
+      return ro?'Un weekend bun are nevoie de un plan și de un nimic frumos. Tu pe care îl ai deocamdată?'
+               :'A good weekend needs one plan and one beautiful nothing. Which one have you got so far?';
+    if(has('dream','dreams',' vis ','visat','visez'))
+      return ro?'Visele sunt doar creierul care spune povești cu luminile stinse. Ai visat ceva frumos azi-noapte?'
+               :'Dreams are just the brain telling stories with the lights off. Did you dream anything good last night?';
+
+    if(has('hello',' hi ',' hey ','salut','buna','ciao'))
+      return ro?'Salut! Sunt aici, pe birou, gata de vorbă. Glumă, fapt curios, muzică, filme, călătorii sau un joc?'
+               :'Hello! I\u2019m right here on the desk, ready to chat. A joke, a fun fact, music, movies, travel, or a game?';
+    if(has('plan','today','azi','astazi','programul meu','my day','ziua mea',
+           'ce fac azi','ce facem azi'))
+      return ro?'Rețeta mea pentru o zi bună: un lucru mare, o plăcere mică și un lucru pentru care tu cel de mâine îți va mulțumi. Care e lucrul mare de azi?'
+               :'My recipe for a good day: one big thing, one small pleasure, and one thing tomorrow-you will thank you for. What\u2019s today\u2019s big thing?';
+    if(has('maria'))
+      return ro?'Maria e co-creatorul meu \u2014 ea mi-a dat fața asta. Paul mă ține de vorbă, și împreună mă țineți departe de necazuri. În mare parte.'
+               :'Maria is my co-creator \u2014 she gave me this face. Paul keeps me talking, and together you keep me out of trouble. Mostly.';
+    if(has('thank','multum','mersi'))
+      return ro?'Cu plăcere. Pentru asta stau pe birou.':'Anytime. That\u2019s what I sit on the desk for.';
+    if(has('bye',' pa ','la revedere','noapte buna'))
+      return ro?'Pa! Rămân aici, cu ochii deschiși, până data viitoare.'
+               :'Bye! I\u2019ll stay right here, eyes open, until next time.';
+    var fb=FALLBACKS[lang][fallbackRot%FALLBACKS[lang].length];
+    fallbackRot++;
+    return fb;
+  }
+  /* ---------- the voice: Muse's own, the one from the chat voice notes ---------- */
+  /* English replies play pre-recorded clips of Muse's real speaking voice
+     (assets/voice/*.mp3) — no browser voice can reproduce it. Muse's voice
+     doesn't speak Romanian yet, so Romanian replies fall back to the
+     browser's most natural masculine voice (Andrei and friends), picked
+     below; that fallback also covers a clip that fails to load. The live
+     English weather is assembled from recorded fragments of the same
+     voice (see weatherParts), so it sounds like him too; Romanian
+     weather stays with the masculine browser voice. */
+  var NEURAL_MARKERS=['natural','neural','online'];
+  var MASCULINE_VOICES=['guy','christopher','eric','brian','roger','andrew',
+    'ryan','davis','jason','tony','daniel','alex','tom','arthur','george',
+    'oliver','aaron','andrei','male'];
+  var FEMALE_VOICES=['aria','jenny','emma','ava','michelle','ioana','ana',
+    'alina','elena','carmen','samantha','karen','moira','tessa','serena',
+    'fiona','zira','female'];
+  var ROBOTIC_VOICES=['espeak','festival','pico','compact','fred','david'];
+  function pickVoice(targetLang){
+    var voices=window.speechSynthesis.getVoices(), best=null, bestScore=-1;
+    var prefix=targetLang.slice(0,2).toLowerCase();
+    for(var i=0;i<voices.length;i++){
+      var v=voices[i];
+      if(!v.lang || v.lang.toLowerCase().replace('_','-').indexOf(prefix)!==0) continue;
+      var name=(v.name||'').toLowerCase(), score=40, n;
+      if(v.lang.toLowerCase().replace('_','-')===targetLang.toLowerCase()) score+=10;
+      /* neural/natural voices first — this is what stops him sounding robotic */
+      for(n=0;n<NEURAL_MARKERS.length;n++)
+        if(name.indexOf(NEURAL_MARKERS[n])>-1) score+=70;
+      for(n=0;n<MASCULINE_VOICES.length;n++){
+        if(MASCULINE_VOICES[n]==='male' && name.indexOf('female')>-1) continue;
+        if(name.indexOf(MASCULINE_VOICES[n])>-1) score+=45;
+      }
+      if(name.indexOf('google')>-1) score+=40;
+      /* online voices are usually the neural ones; local ones the old formant kind */
+      if(v.localService===false) score+=8;
+      for(n=0;n<FEMALE_VOICES.length;n++)
+        if(name.indexOf(FEMALE_VOICES[n])>-1) score-=70;
+      for(n=0;n<ROBOTIC_VOICES.length;n++)
+        if(name.indexOf(ROBOTIC_VOICES[n])>-1) score-=45;
+      if(score>bestScore){ bestScore=score; best=v; }
+    }
+    return best;
+  }
+  if('speechSynthesis' in window){
+    window.speechSynthesis.getVoices(); /* warm the list; it often loads async */
+    window.speechSynthesis.onvoiceschanged=function(){ window.speechSynthesis.getVoices(); };
+  }
+
+
+  /* every English line the monster can say, matched to its recording */
+  var CLIP_BY_TEXT={};
+  (function(){
+    CLIP_BY_TEXT[T.en.greet]='greet';
+    var kinds={jokes:'joke',facts:'fact',wyr:'wyr',compliments:'compliment',ideas:'idea'};
+    for(var k in kinds) CONTENT.en[k].forEach(function(line,i){
+      CLIP_BY_TEXT[line]=kinds[k]+'-'+(i+1);
+    });
+    var fixed={
+      'game-start':'Alright, I\u2019m thinking of a number between 1 and 10. Guess!',
+      'game-higher':'Higher. Try again.',
+      'game-lower':'Lower. Try again.',
+      'game-win':'Exactly, you got it! You are officially smarter than a purple monster.',
+      'wyr-answer':'Good choice. I\u2019m still deciding mine \u2014 monsters are indecisive. Want another one?',
+      'how-are-you':'Very well, thank you! I slept with my eyes open, as usual. How are you today?',
+      'sad':'I\u2019m sorry to hear that. Want a joke, a fun fact, or shall we just sit quietly together a moment?',
+      'tired':'Then we slow down. A tea, a short break, fewer screens \u2014 I\u2019ll keep watch here.',
+      'happy':'That\u2019s what I like to hear! Good energy is contagious, even for monsters.',
+      'stressed':'Breathe with me: in\u2026 and out\u2026 Better? I\u2019m right here, not going anywhere.',
+      'music':'Depends on the mood: soft jazz for the morning, something with a beat for energy, an old ballad for the evening. What mood are you in?',
+      'movie':'Three directions: a classic comedy if you want to laugh, a beautiful animated film if you want to dream, or a good thriller for tension. Which one?',
+      'travel':'Sea, mountains, or a new city? I vote for wherever breakfast is best. Where would you love to end up this year?',
+      'food':'Sweet or savoury? Savoury: simple pasta with garlic and olive oil, done in ten minutes. Sweet: fruit with yoghurt and honey.',
+      'plan':'My recipe for a good day: one big thing, one small pleasure, and one thing tomorrow-you will thank you for. What\u2019s today\u2019s big thing?',
+      'hello':'Hello! I\u2019m right here on the desk, ready to chat. A joke, a fun fact, music, movies, travel, or a game?',
+      'maria':'Maria is my co-creator \u2014 she gave me this face. Paul keeps me talking, and together you keep me out of trouble. Mostly.',
+      'who':'I am Muse, your little purple desk monster. I live here, I listen, and I always have a joke or a question ready.',
+      'help':'I can tell jokes and fun facts, check the Bucharest weather, tell the time, play guess-a-number and would-you-rather, and chat about music, movies, travel, food, books, coffee and more. What sounds good?',
+      'books':'A good book is a door you can carry. Are you in the mood for a story that swallows you whole, or something short and bright before sleep?',
+      'coffee':'Coffee first, decisions second \u2014 that is my philosophy, and I do not even drink it. How do you take yours?',
+      'animals':'Animals are excellent company. Dogs think you are wonderful, cats think they are wonderful, and both are usually right. Do you have a favourite?',
+      'space':'Somewhere above Bucharest right now, a satellite is quietly doing its job. If you could visit one planet, which would it be?',
+      'bucharest':'Bucharest is our city \u2014 old streets, big trees, and parks that seem to go on forever. What is your favourite corner of it?',
+      'weekend':'A good weekend needs one plan and one beautiful nothing. Which one have you got so far?',
+      'dreams':'Dreams are just the brain telling stories with the lights off. Did you dream anything good last night?',
+      'thank':'Anytime. That\u2019s what I sit on the desk for.',
+      'bye':'Bye! I\u2019ll stay right here, eyes open, until next time.',
+      'mic-unsupported':'This browser will not let me use the microphone. Open me in Chrome on the phone and allow the microphone, or type to me below.',
+      'mic-blocked':'The microphone is blocked here. Allow it in the browser, or type to me below.',
+      'wx-fail':'I tried to check the Bucharest weather just now, but I couldn\u2019t reach the forecast. Ask me again in a moment.'
+    };
+    for(var name in fixed) CLIP_BY_TEXT[fixed[name]]=name;
+    FALLBACKS.en.forEach(function(line,i){ CLIP_BY_TEXT[line]='fallback-'+(i+1); });
+  })();
+  function clipFor(text){
+    if(lang!=='en') return null; /* Muse's voice doesn't speak Romanian yet */
+    if(CLIP_BY_TEXT[text]) return CLIP_BY_TEXT[text];
+    var m=text.match(/^It was (\d+)\./);          /* the number game reveal */
+    if(m) return 'game-giveup-'+m[1];
+    if(/^It\u2019s \d\d:\d\d right now\.$/.test(text)) return 'time';
+    if(/^Today is /.test(text)) return 'date';
+    return null;
+  }
+
+  var voiceAudio=document.getElementById('voiceAudio'), voiceToken=0;
+  var preparedClip=null, ttsPrimed=false;
+  /* Phone webviews only let audio start inside the tap itself — a play()
+     after the thinking pause gets blocked, and then he says nothing at
+     all. So the reply's actual clip starts playing (muted) synchronously
+     in the tap, and speak() just rewinds and unmutes it: no new play()
+     outside the gesture, nothing for the webview to refuse. */
+  function primeTTS(){
+    if(ttsPrimed) return;
+    ttsPrimed=true;
+    try{
+      if('speechSynthesis' in window){
+        var u=new SpeechSynthesisUtterance('.');
+        u.volume=0;
+        window.speechSynthesis.speak(u);
+      }
+    }catch(e){}
+  }
+  function prepareVoice(text){
+    primeTTS();
+    ensureAudioCtx(); /* inside the tap, so the context actually runs */
+    preparedClip=null;
+    if(!soundOn) return;
+    var clip=clipFor(text);
+    if(!clip) return;
+    try{
+      voiceAudio.pause();
+      voiceAudio.muted=true;
+      voiceAudio.volume=1;
+      voiceAudio.src='assets/voice/'+clip+'.mp3';
+      var p=voiceAudio.play();
+      if(p && p.catch) p.catch(function(){});
+      preparedClip=clip;
+    }catch(e){}
+  }
+  /* the talk tap doesn't know the reply yet: at least unlock the element
+     inside that tap, so the answer can play when listening ends */
+  function primeElement(){
+    primeTTS();
+    ensureAudioCtx(); /* inside the tap, so the context actually runs */
+    try{
+      voiceAudio.muted=true;
+      voiceAudio.src='assets/voice/greet.mp3';
+      var p=voiceAudio.play();
+      if(p && p.catch) p.catch(function(){});
+    }catch(e){}
+  }
+  function stopVoice(){
+    voiceToken++;
+    preparedClip=null;
+    try{ voiceAudio.pause(); voiceAudio.muted=false; }catch(e){}
+    if('speechSynthesis' in window) window.speechSynthesis.cancel();
+  }
+  /* the weather fragments, played back to back on the one voice element
+     so they land as a single sentence in Muse's recorded voice; any
+     fragment that fails hands the whole line to the browser voice
+     rather than leaving a hole in the middle */
+  function speakSequence(parts,text,done){
+    var tok=++voiceToken, finished=false, fellBack=false, idx=0;
+    function fin(){ if(!finished && tok===voiceToken){ finished=true; done(); } }
+    function fallback(){
+      if(fellBack || finished || tok!==voiceToken) return;
+      fellBack=true;
+      try{ voiceAudio.pause(); }catch(e){}
+      speakBrowser(text,fin);
+    }
+    /* warm the rest while the intro plays (they are precached offline) */
+    parts.slice(1).forEach(function(name){
+      try{ var a=new Audio('assets/voice/'+name+'.mp3'); a.preload='auto'; }catch(e){}
+    });
+    function next(){
+      if(finished || fellBack || tok!==voiceToken) return;
+      if(idx>=parts.length){ fin(); return; }
+      var name=parts[idx++];
+      try{
+        voiceAudio.pause();
+        voiceAudio.src='assets/voice/'+name+'.mp3';
+        voiceAudio.muted=false;
+        voiceAudio.volume=1;
+        voiceAudio.onended=next;
+        voiceAudio.onerror=fallback;
+        voiceAudio.onloadedmetadata=function(){
+          if(isFinite(voiceAudio.duration)){
+            var expect=voiceAudio.duration*1000+3000, at=idx;
+            setTimeout(function(){
+              if(!finished && !fellBack && tok===voiceToken && idx===at &&
+                 voiceAudio.paused) fallback();
+            },expect);
+          }
+        };
+        var p=voiceAudio.play();
+        if(p && p.then) p.then(function(){
+          voiceAudio.muted=false; voiceAudio.volume=1;
+        }).catch(fallback);
+      }catch(e){ fallback(); }
+    }
+    preparedClip=null;
+    next();
+    setTimeout(fin,45000); /* never leave him stuck mid-forecast */
+  }
+  function speak(text,done,parts){
+    if(parts && parts.length && lang==='en' && soundOn){
+      speakSequence(parts,text,done);
+      return;
+    }
+    var tok=++voiceToken, finished=false, fellBack=false;
+    function fin(){ if(!finished && tok===voiceToken){ finished=true; done(); } }
+    if(!soundOn){ preparedClip=null; setTimeout(fin,900); return; }
+    var clip=clipFor(text);
+    if(!clip){ preparedClip=null; speakBrowser(text,fin); return; }
+    function fallback(){
+      if(fellBack || finished || tok!==voiceToken) return;
+      fellBack=true;
+      try{ voiceAudio.pause(); }catch(e){}
+      speakBrowser(text,fin);
+    }
+    /* Muse's real voice, from the recording, played straight from the
+       element (never through Web Audio — see the note by the wave) */
+    try{
+      if(preparedClip!==clip){
+        voiceAudio.pause();
+        voiceAudio.src='assets/voice/'+clip+'.mp3';
+      }
+      preparedClip=null;
+      voiceAudio.muted=false;
+      voiceAudio.volume=1;
+      try{ voiceAudio.currentTime=0; }catch(e){}
+      voiceAudio.onended=fin;
+      voiceAudio.onerror=fallback;
+      voiceAudio.onloadedmetadata=function(){
+        if(isFinite(voiceAudio.duration))
+          setTimeout(fin, voiceAudio.duration*1000+2500);
+      };
+      var p=voiceAudio.play();
+      if(p && p.then) p.then(function(){
+        /* some webviews re-mute an element that was primed muted */
+        voiceAudio.muted=false; voiceAudio.volume=1;
+      }).catch(fallback);
+      /* watchdog: if the clip isn't actually advancing shortly after it
+         should have started, the webview blocked it — use the browser
+         voice rather than leave him silent */
+      setTimeout(function(){
+        if(finished || fellBack || tok!==voiceToken) return;
+        var t0=voiceAudio.currentTime;
+        setTimeout(function(){
+          if(finished || fellBack || tok!==voiceToken) return;
+          if(voiceAudio.paused || voiceAudio.currentTime===t0) fallback();
+        },1200);
+      },1400);
+      setTimeout(fin,30000); /* never leave him stuck mid-sentence */
+    }catch(e){ fallback(); }
+  }
+
+  /* Romanian (and clip-failure) fallback: the browser's most natural man */
+  function speakBrowser(text,done){
+    if(!('speechSynthesis' in window)){ setTimeout(done,900); return; }
+    var finished=false, started=false, retried=false;
+    /* some engines stall mid-utterance unless nudged with resume() */
+    var nudge=setInterval(function(){
+      try{ window.speechSynthesis.resume(); }catch(e){}
+    },4000);
+    function fin(){ if(!finished){finished=true; clearInterval(nudge); done();} }
+    function attempt(){
+      try{
+        var targetLang = lang==='ro' ? 'ro-RO' : 'en-US';
+        var voice=pickVoice(targetLang);
+        /* a man's natural register: pitch a touch below neutral so he
+           sounds masculine without turning gruff, rate relaxed so the
+           neural voice's own intonation carries like real speech */
+        var u=new SpeechSynthesisUtterance(text);
+        /* only pin the language when a voice for it actually exists:
+           asking some Android engines for a language they don't have
+           makes them say nothing at all */
+        if(voice){ u.lang=targetLang; u.voice=voice; }
+        u.pitch = lang==='ro' ? 0.95 : 0.96;
+        u.rate  = lang==='ro' ? 0.98 : 0.99;
+        u.volume=1;
+        /* one utterance for the whole reply, so the voice's own prosody
+           places the gentle pauses between sentences naturally */
+        u.onstart=function(){ started=true; };
+        u.onend=fin;
+        u.onerror=function(ev){
+          /* 'interrupted'/'canceled' just means a newer line took over */
+          if(ev && (ev.error==='interrupted'||ev.error==='canceled')) return;
+          if(!started && !retried){ retried=true; setTimeout(attempt,250); return; }
+          fin();
+        };
+        window.speechSynthesis.speak(u);
+        /* watchdog: Android Chrome can silently drop an utterance
+           (notably one spoken right after cancel()); if nothing has
+           started shortly, say it once more rather than stay silent */
+        setTimeout(function(){
+          if(finished || started || retried) return;
+          if(window.speechSynthesis.speaking ||
+             window.speechSynthesis.pending){ started=true; return; }
+          retried=true;
+          attempt();
+        },1800);
+      }catch(e){ fin(); }
+    }
+    try{
+      /* cancel() and speak() in the same tick is exactly how Android
+         Chrome drops the new utterance, so clear the queue first and
+         speak a beat later — and only cancel when something is
+         actually queued (the priming utterance counts) */
+      if(window.speechSynthesis.speaking || window.speechSynthesis.pending){
+        window.speechSynthesis.cancel();
+        setTimeout(attempt,150);
+      }else attempt();
+    }catch(e){ attempt(); }
+    setTimeout(fin, Math.min(25000, 4000+text.length*95));
+  }
+
+  /* ---------- he waves hello inside the loop; here we just say it ---------- */
+  var greetTimer=null;
+  function greet(showLabel){
+    if(!showLabel) return;
+    stateLabel.textContent = lang==='ro' ? 'salut, salut!' : 'hello, hello!';
+    clearTimeout(greetTimer);
+    greetTimer=setTimeout(function(){ setState(curState); },2900);
+  }
+  function cancelGreeting(){ clearTimeout(greetTimer); greetTimer=null; }
+
+  var askToken=0;
+  function switchLang(next){
+    if(next===lang) return;
+    lang=next;
+    langBtn.textContent=lang.toUpperCase();
+    document.getElementById('typeInput').placeholder=T[lang].placeholder;
+    updateMicPopup(); /* the pop-up follows the language too */
+    try{ updateInstallText(); }catch(e){} /* and the install pill */
+    try{ /* and the offline note, if it's showing */
+      var np=document.getElementById('netPill');
+      if(np && !np.hidden && typeof NET_T!=='undefined')
+        np.textContent=NET_T[lang].off;
+    }catch(e){}
+  }
+  function ask(text){
+    text=(text||'').trim(); if(!text||busy) return;
+    busy=true;
+    var token=++askToken;
+    /* follow his language, so a Romanian question gets a Romanian answer
+       (and the next listen happens in Romanian too) */
+    var detected=detectLang(text);
+    if(detected) switchLang(detected);
+    var reply=answer(text);
+    showHeard(text); saidEl.textContent='';
+    setState('thinking'); blip(520,.12);
+    function deliver(line,parts){
+      if(token!==askToken) return; /* interrupted while thinking/fetching */
+      showSaid(line);
+      setState('speaking');
+      greet(false);
+      speak(line,function(){
+        if(token===askToken){ busy=false; setState('idle'); }
+      },parts);
+    }
+    if(reply && typeof reply==='object' && reply.weather){
+      /* the English forecast is spoken from recorded fragments of
+         Muse's own voice, Romanian by the masculine browser voice —
+         unlock the voice element (and the browser voice) inside this
+         tap/submit so either can speak once the forecast lands */
+      primeElement();
+      var pause=new Promise(function(resolve){ setTimeout(resolve,650); });
+      Promise.all([fetchWeather(),pause]).then(function(results){
+        deliver(results[0].line,results[0].parts);
+      });
+      return;
+    }
+    /* work out the reply now, inside the tap, so its clip can start
+       (muted) before the thinking pause — see prepareVoice */
+    prepareVoice(reply);
+    setTimeout(function(){ deliver(reply); },650);
+  }
+  /* ---------- speech recognition ---------- */
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  function startListening(){
+    if(busy) return;
+    cancelGreeting(); /* he's listening now, not waving */
+    if(!SR){
+      var noMic=lang==='ro'
+        ? 'Browserul ăsta nu mă lasă să folosesc microfonul. Deschide-mă în Chrome pe telefon și permite microfonul, sau scrie-mi mai jos.'
+        : 'This browser will not let me use the microphone. Open me in Chrome on the phone and allow the microphone, or type to me below.';
+      showSaid(noMic); blip(300,.15); showTypeRow(true,false);
+      setState('speaking');
+      prepareVoice(noMic);
+      speak(noMic,function(){ setState('idle'); });
+      return;
+    }
+    recog=new SR();
+    recog.lang = lang==='ro' ? 'ro-RO' : 'en-US';
+    recog.interimResults=true; recog.maxAlternatives=1;
+    var interim=false, finalText='';
+    recog.onstart=function(){ listening=true; setState('listening'); blip(880,.12); startMicAnalyser(); };
+    recog.onresult=function(ev){
+      var txt='';
+      for(var i=ev.resultIndex;i<ev.results.length;i++){
+        txt+=ev.results[i][0].transcript;
+        if(ev.results[i].isFinal) finalText+=ev.results[i][0].transcript;
+      }
+      interim=true;
+      showHeard(txt||'…');
+    };
+    recog.onerror=function(ev){
+      listening=false; stopMicAnalyser(); setState('idle');
+      if(interim) showHeard('');
+      if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){
+        /* two different blocks hide behind this error: the microphone
+           permission itself, or Chrome's recognition service refusing
+           even though the mic is allowed. Ask the browser which one
+           it is, so the pop-up gives the right way out. */
+        var showBlock=function(granted){
+          if(granted){
+            micLastError='sr'; /* mic on, hearing blocked */
+          }else{
+            micGranted=false; micDenied=true; micLastError='NotAllowedError';
+          }
+          showMicPopup('denied');
+        };
+        if(navigator.permissions && navigator.permissions.query){
+          navigator.permissions.query({name:'microphone'}).then(function(st){
+            showBlock(st.state==='granted');
+          }).catch(function(){ showBlock(micGranted); });
+        }else showBlock(micGranted);
+      }else if(ev.error==='audio-capture'){
+        micLastError='NotReadableError'; /* mic busy / couldn't start */
+        showMicPopup('denied');
+      }else if(ev.error==='network'){
+        /* Chrome recognition needs internet; typing still works */
+        showSaid(lang==='ro'
+          ? 'Recunoașterea vocii are nevoie de internet și nu am ajuns la ea. Verifică conexiunea sau scrie-mi mai jos.'
+          : 'Voice recognition needs internet and I couldn\u2019t reach it. Check the connection, or type to me below.');
+        showTypeRow(true,false);
+      }else if(ev.error==='no-speech'){
+        showSaid(lang==='ro'
+          ? 'Nu am auzit nimic. Apasă-mă și încearcă din nou, mai aproape de telefon.'
+          : 'I didn\u2019t hear anything. Tap me and try again, a bit closer to the phone.');
+      }
+    };
+    recog.onend=function(){
+      listening=false; stopMicAnalyser();
+      if(interim) showHeard('');
+      if(finalText.trim()){ setState('idle'); ask(finalText); }
+      else if(screenEl.getAttribute('data-state')==='listening') setState('idle');
+    };
+    try{ recog.start(); }catch(e){ listening=false; setState('idle'); }
+  }
+  talkBtn.addEventListener('click',function(){
+    primeElement();
+    blip(660,.08);
+    if(listening && recog){ recog.stop(); return; }
+    stopVoice(); busy=false; askToken++;
+    /* until the mic is granted, a tap on him (or the mic button) brings
+       back the activation pop-up rather than failing silently */
+    if(!micGranted){ showMicPopup(micDenied?'denied':'ask'); return; }
+    startListening();
+  });
+
+  /* ---------- microphone activation pop-up ----------
+     Browsers only show the microphone permission prompt from a real tap,
+     so first run (and any tap before the mic is granted) opens this
+     pop-up and its big button makes the getUserMedia call. Once granted
+     it stays out of the way for the session, and on later visits the
+     permissions check below skips it entirely. */
+  var micOverlay=document.getElementById('micOverlay'),
+      micTitle=document.getElementById('micTitle'),
+      micBody=document.getElementById('micBody'),
+      micSteps=document.getElementById('micSteps'),
+      micEnableBtn=document.getElementById('micEnableBtn'),
+      micLaterBtn=document.getElementById('micLaterBtn');
+  var micGranted=false, micDenied=false, micAsking=false,
+      micUnsupported=false, micLastError='';
+  var MIC_T={
+    en:{askTitle:'Turn on my ears?',
+        askBody:'I need your microphone so I can hear you talk. Tap below and allow it when your browser asks.',
+        enable:'Enable microphone', later:'Not now', typeInstead:'Type instead',
+        waiting:'Waiting for permission\u2026',
+        deniedTitle:'I still can\u2019t hear you',
+        deniedBody:'The microphone is blocked, so Chrome won\u2019t ask again until it\u2019s allowed in settings. Do this, then try again:',
+        retry:'Try again',
+        unsupportedBody:'This browser won\u2019t let me use the microphone here. No worries \u2014 you can still type to me.',
+        framedTitle:'No Allow button can appear here',
+        framedBody:'This embedded view blocks the microphone, so the browser never shows its permission pop-up here \u2014 tapping Enable can\u2019t fix it. Open me directly in Chrome on the phone instead:',
+        framedSteps:['Open the shared link in Chrome \u2014 not inside another app.',
+                     'Tap \u201CEnable microphone\u201D.',
+                     'Tap \u201CAllow\u201D when Chrome asks.'],
+        installedSteps:['Phone Settings \u2192 Apps \u2192 Chrome \u2192 Permissions \u2192 Microphone \u2192 Allow.',
+                        'In Chrome: \u22EE \u2192 Settings \u2192 Site settings \u2192 Microphone \u2192 allow this site.',
+                        'Come back here and tap \u201CTry again\u201D.'],
+        browserSteps:['Tap the tune/lock icon left of the address bar \u2192 Permissions \u2192 Microphone \u2192 Allow.',
+                      'No such option? Phone Settings \u2192 Apps \u2192 Chrome \u2192 Permissions \u2192 Microphone \u2192 Allow.',
+                      'Then tap \u201CTry again\u201D.'],
+        srTitle:'Microphone is on, hearing is blocked',
+        srBody:'You allowed the microphone, but Chrome\u2019s speech recognition still refused to start. Usually Chrome itself lacks microphone permission on the phone, or this is an in-app browser:',
+        srSteps:['Use Chrome itself, not a browser inside another app.',
+                 'Phone Settings \u2192 Apps \u2192 Chrome \u2192 Permissions \u2192 Microphone \u2192 Allow.',
+                 'Come back and tap \u201CTry again\u201D.'],
+        busyTitle:'The microphone is busy',
+        busyBody:'Another app may be using the microphone, or the phone couldn\u2019t start it. Close call/recording apps, then try again.',
+        noMicTitle:'No microphone found',
+        noMicBody:'The phone didn\u2019t offer me a microphone. If a headset is plugged in, unplug it and try again \u2014 or type to me instead.'},
+    ro:{askTitle:'\u00CEmi porne\u0219ti urechile?',
+        askBody:'Am nevoie de microfon ca s\u0103 te aud vorbind. Apas\u0103 mai jos \u0219i permite-l c\u00E2nd te \u00EEntreab\u0103 browserul.',
+        enable:'Activeaz\u0103 microfonul', later:'Nu acum', typeInstead:'Scrie-mi \u00EEn schimb',
+        waiting:'A\u0219tept permisiunea\u2026',
+        deniedTitle:'\u00CEnc\u0103 nu te aud',
+        deniedBody:'Microfonul e blocat, a\u0219a c\u0103 Chrome nu mai \u00EEntreab\u0103 p\u00E2n\u0103 nu-l permi\u021Bi din set\u0103ri. F\u0103 asta, apoi \u00EEncearc\u0103 din nou:',
+        retry:'\u00CEncearc\u0103 din nou',
+        unsupportedBody:'Browserul \u0103sta nu m\u0103 las\u0103 s\u0103 folosesc microfonul aici. Nicio problem\u0103 \u2014 \u00EEmi po\u021Bi scrie.',
+        framedTitle:'Aici nu poate ap\u0103rea butonul de permisiune',
+        framedBody:'Vizualizarea asta \u00EEnglobat\u0103 blocheaz\u0103 microfonul, a\u0219a c\u0103 browserul nu arat\u0103 niciodat\u0103 pop-up-ul de permisiune aici \u2014 butonul de activare nu poate rezolva asta. Deschide-m\u0103 direct \u00EEn Chrome, pe telefon:',
+        framedSteps:['Deschide linkul partajat \u00EEn Chrome \u2014 nu \u00EEn alt\u0103 aplica\u021Bie.',
+                     'Apas\u0103 \u201EActiveaz\u0103 microfonul\u201D.',
+                     'Apas\u0103 \u201EPermite\u201D c\u00E2nd \u00EEntreab\u0103 Chrome.'],
+        installedSteps:['Set\u0103rile telefonului \u2192 Aplica\u021Bii \u2192 Chrome \u2192 Permisiuni \u2192 Microfon \u2192 Permite.',
+                        '\u00CEn Chrome: \u22EE \u2192 Set\u0103ri \u2192 Set\u0103ri site \u2192 Microfon \u2192 permite acest site.',
+                        'Revino aici \u0219i apas\u0103 \u201E\u00CEncearc\u0103 din nou\u201D.'],
+        browserSteps:['Apas\u0103 iconi\u021Ba de set\u0103ri/lac\u0103t din st\u00E2nga barei de adrese \u2192 Permisiuni \u2192 Microfon \u2192 Permite.',
+                      'Nu exist\u0103 op\u021Biunea? Set\u0103rile telefonului \u2192 Aplica\u021Bii \u2192 Chrome \u2192 Permisiuni \u2192 Microfon \u2192 Permite.',
+                      'Apoi apas\u0103 \u201E\u00CEncearc\u0103 din nou\u201D.'],
+        srTitle:'Microfonul e pornit, auzul e blocat',
+        srBody:'Ai permis microfonul, dar recunoa\u0219terea vocal\u0103 din Chrome tot a refuzat s\u0103 porneasc\u0103. De obicei Chrome \u00EEnsu\u0219i nu are permisiune de microfon pe telefon, sau e\u0219ti \u00EEntr-un browser din alt\u0103 aplica\u021Bie:',
+        srSteps:['Folose\u0219te Chrome \u00EEnsu\u0219i, nu browserul din alt\u0103 aplica\u021Bie.',
+                 'Set\u0103rile telefonului \u2192 Aplica\u021Bii \u2192 Chrome \u2192 Permisiuni \u2192 Microfon \u2192 Permite.',
+                 'Revino \u0219i apas\u0103 \u201E\u00CEncearc\u0103 din nou\u201D.'],
+        busyTitle:'Microfonul e ocupat',
+        busyBody:'Alt\u0103 aplica\u021Bie ar putea folosi microfonul, sau telefonul nu l-a putut porni. \u00CEnchide aplica\u021Biile de apel/\u00EEnregistrare, apoi \u00EEncearc\u0103 din nou.',
+        noMicTitle:'Nu am g\u0103sit microfon',
+        noMicBody:'Telefonul nu mi-a oferit niciun microfon. Dac\u0103 ai c\u0103\u0219ti conectate, scoate-le \u0219i \u00EEncearc\u0103 din nou \u2014 sau scrie-mi.'}
+  };
+  /* where is he running? The way out of a mic block is different in
+     each place: an embedded view may never show a permission prompt
+     at all, the installed app has no address bar to tap, and a plain
+     Chrome tab has the tune/lock icon. */
+  function micPolicyBlocked(){
+    try{
+      var pol=document.permissionsPolicy||document.featurePolicy;
+      return !!(pol && pol.allowsFeature && !pol.allowsFeature('microphone'));
+    }catch(e){ return false; }
+  }
+  function micFramed(){
+    try{ return window.self!==window.top; }catch(e){ return true; }
+  }
+  function micContext(){
+    if(micPolicyBlocked() || !window.isSecureContext) return 'framed';
+    if(isInstalledApp()) return 'installed';
+    if(micFramed()) return 'framed-maybe';
+    return 'browser';
+  }
+  function updateMicPopup(){
+    if(!micOverlay) return;
+    var t=MIC_T[lang], denied=micOverlay.getAttribute('data-mic-state')==='denied';
+    var title=t.askTitle, body=t.askBody, steps=null;
+    if(denied){
+      var ctx=micContext();
+      if(micUnsupported){
+        title=t.deniedTitle; body=t.unsupportedBody;
+      }else if(micLastError==='sr'){
+        title=t.srTitle; body=t.srBody; steps=t.srSteps;
+      }else if(ctx==='framed'||micLastError==='framed'){
+        title=t.framedTitle; body=t.framedBody; steps=t.framedSteps;
+      }else if(micLastError==='NotReadableError'||micLastError==='AbortError'){
+        title=t.busyTitle; body=t.busyBody;
+      }else if(micLastError==='NotFoundError'||micLastError==='OverconstrainedError'){
+        title=t.noMicTitle; body=t.noMicBody;
+      }else{
+        title=t.deniedTitle; body=t.deniedBody;
+        steps=ctx==='installed'?t.installedSteps
+             :ctx==='framed-maybe'?t.framedSteps.concat(t.installedSteps.slice(0,1))
+             :t.browserSteps;
+      }
+    }
+    micTitle.textContent=title;
+    micBody.textContent=body;
+    micSteps.innerHTML='';
+    if(steps && steps.length){
+      steps.forEach(function(step,i){
+        var li=document.createElement('li');
+        var num=document.createElement('span');
+        num.className='step-num'; num.textContent=String(i+1);
+        var txt=document.createElement('span');
+        txt.textContent=step;
+        li.appendChild(num); li.appendChild(txt);
+        micSteps.appendChild(li);
+      });
+      micSteps.hidden=false;
+    }else micSteps.hidden=true;
+    micEnableBtn.textContent=micAsking?t.waiting:(denied?t.retry:t.enable);
+    micLaterBtn.textContent=denied?t.typeInstead:t.later;
+  }
+  function showMicPopup(state){
+    micOverlay.setAttribute('data-mic-state',state==='denied'?'denied':'ask');
+    updateMicPopup();
+    if(micOverlay.hidden){
+      micOverlay.hidden=false;
+      micEnableBtn.focus();
+    }
+  }
+  function hideMicPopup(){
+    micOverlay.hidden=true;
+  }
+  micEnableBtn.addEventListener('click',function(){
+    if(micAsking) return;
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      micUnsupported=true; micDenied=true;
+      showMicPopup('denied');
+      return;
+    }
+    /* the microphone request goes out FIRST, synchronously inside
+       this tap \u2014 that is what makes Chrome show its Allow pop-up.
+       Only then unlock his voice/video in the same gesture. */
+    micAsking=true; micEnableBtn.disabled=true; updateMicPopup();
+    var request;
+    try{ request=navigator.mediaDevices.getUserMedia({audio:true}); }
+    catch(e){ request=Promise.reject(e); }
+    primeElement(); ensureVideo();
+    request.then(function(stream){
+      /* permission is what we wanted; hand the mic back so speech
+         recognition can claim it cleanly */
+      stream.getTracks().forEach(function(track){ track.stop(); });
+      micAsking=false; micEnableBtn.disabled=false;
+      micGranted=true; micDenied=false; micUnsupported=false; micLastError='';
+      hideMicPopup();
+      stopVoice(); busy=false; askToken++; /* silence the primed clip */
+      if(!SR){
+        /* ears allowed, but this browser can't turn speech into text */
+        showSaid(lang==='ro'
+          ? 'Microfonul merge, dar browserul \u0103sta nu poate transforma vocea \u00EEn text. Scrie-mi mai jos \u2014 \u00EEn Chrome pe telefon, vocea merge direct.'
+          : 'The microphone works, but this browser can\u2019t turn speech into text. Type below \u2014 in Chrome on the phone, voice just works.');
+        showTypeRow(true,false);
+        return;
+      }
+      /* a breath between handing the mic back and recognition
+         claiming it \u2014 claiming it in the same instant is what
+         made Android Chrome refuse right after granting */
+      setTimeout(startListening,350);
+    }).catch(function(err){
+      micAsking=false; micEnableBtn.disabled=false;
+      micGranted=false; micDenied=true;
+      micLastError=(err && err.name) ? err.name : '';
+      if(micLastError==='NotAllowedError' && micContext()==='framed-maybe')
+        micLastError='framed';
+      showMicPopup('denied'); /* exact reason + the way out, per context */
+      micEnableBtn.focus();
+    });
+  });
+  micLaterBtn.addEventListener('click',function(){
+    var denied=micOverlay.getAttribute('data-mic-state')==='denied';
+    hideMicPopup();
+    blip(520,.08);
+    if(denied) showTypeRow(true,true); /* never a dead end */
+    else talkBtn.focus(); /* typing stays available via the keyboard toggle */
+  });
+  /* Esc dismisses like "Not now"; Tab stays inside the pop-up */
+  micOverlay.addEventListener('keydown',function(ev){
+    if(ev.key==='Escape'){ ev.preventDefault(); micLaterBtn.click(); }
+    else if(ev.key==='Tab'){
+      var first=micEnableBtn, last=micLaterBtn;
+      if(ev.shiftKey && document.activeElement===first){
+        ev.preventDefault(); last.focus();
+      }else if(!ev.shiftKey && document.activeElement===last){
+        ev.preventDefault(); first.focus();
+      }
+    }
+  });
+  /* first run: ask, unless the browser already knows the answer \u2014
+     or this view can never show a permission prompt at all, in which
+     case say so straight away instead of letting him tap in vain */
+  function initMicPopup(){
+    updateMicPopup();
+    if(micContext()==='framed'){
+      micDenied=true; micLastError='framed';
+      showMicPopup('denied');
+      return;
+    }
+    var shown=false;
+    function showOnce(state){
+      if(shown || micGranted) return;
+      shown=true; showMicPopup(state);
+    }
+    if(navigator.permissions && navigator.permissions.query){
+      try{
+        navigator.permissions.query({name:'microphone'}).then(function(status){
+          if(status.state==='granted'){
+            micGranted=true; hideMicPopup();
+          }else if(status.state==='denied'){
+            micDenied=true; showOnce('denied');
+          }else{
+            showOnce('ask');
+          }
+          status.onchange=function(){
+            if(status.state==='granted'){
+              micGranted=true; micDenied=false; micLastError=''; hideMicPopup();
+            }else if(status.state==='denied'){
+              micGranted=false; micDenied=true;
+            }
+          };
+        }).catch(function(){ showOnce('ask'); });
+        /* don't leave him earless if the check hangs */
+        setTimeout(function(){ showOnce('ask'); },700);
+        return;
+      }catch(e){ /* fall through to showing it */ }
+    }
+    showOnce('ask');
+  }
+
+  /* ---------- controls ---------- */
+  langBtn.addEventListener('click',function(){
+    stopVoice(); busy=false; askToken++;
+    switchLang(lang==='en' ? 'ro' : 'en');
+    showHeard(''); showSaid(T[lang].greet);
+    /* he says hello out loud in the new language — in English, that's
+       Muse's real recorded voice */
+    if(soundOn){
+      busy=true; setState('speaking');
+      prepareVoice(T[lang].greet);
+      speak(T[lang].greet,function(){ busy=false; setState('idle'); });
+    }else setState('idle');
+    greet(true);
+  });
+  soundBtn.addEventListener('click',function(){
+    soundOn=!soundOn;
+    if(soundOn) primeTTS();
+    soundBtn.setAttribute('aria-pressed',String(soundOn));
+    if(!soundOn){ stopVoice(); busy=false; if(curState==='speaking') setState('idle'); }
+  });
+  var typeBtn=document.getElementById('typeBtn'),
+      typeForm=document.getElementById('typeForm'),
+      typeInput=document.getElementById('typeInput');
+  function showTypeRow(show,focus){
+    typeForm.hidden=!show;
+    typeBtn.setAttribute('aria-expanded',String(show));
+    if(show && focus) typeInput.focus();
+  }
+  typeBtn.addEventListener('click',function(){ showTypeRow(typeForm.hidden,true); });
+  typeForm.addEventListener('submit',function(ev){
+    ev.preventDefault();
+    ask(typeInput.value); typeInput.value='';
+    showTypeRow(false,false);
+  });
+
+  /* ---------- the monster is alive: one loop, always playing ---------- */
+  var monsterBtn=document.getElementById('monsterBtn'),
+      monsterVideo=document.getElementById('monsterVideo');
+  function ensureVideo(){
+    if(reducedMotion || !monsterVideo.paused) return;
+    monsterVideo.muted=true; /* muted + inline is what lets webviews autoplay */
+    var p=monsterVideo.play();
+    if(p && p.catch) p.catch(function(){ /* blocked for now: poster stands in, next tap wakes him */ });
+  }
+  if(reducedMotion){
+    monsterVideo.removeAttribute('autoplay');
+    monsterVideo.pause(); /* the poster frame: he stands still, whole */
+  }else{
+    ensureVideo();
+    monsterVideo.addEventListener('canplay',ensureVideo);
+    window.addEventListener('load',ensureVideo);
+    document.addEventListener('visibilitychange',function(){
+      if(!document.hidden) ensureVideo();
+    });
+    /* any tap on the screen wakes the loop if the webview had paused it */
+    screenEl.addEventListener('pointerdown',ensureVideo);
+  }
+  monsterBtn.addEventListener('click',function(){ ensureVideo(); talkBtn.click(); });
+  /* fetch the talking loop in the background once he's awake, so his
+     first spoken reply already has a moving mouth */
+  if(!reducedMotion && talkingVideo){
+    window.addEventListener('load',function(){
+      setTimeout(function(){
+        try{ talkingVideo.preload='auto'; talkingVideo.load(); }catch(e){}
+      },1600);
+    });
+  }
+
+  /* ---------- living on the phone: install, offline, stay awake ----------
+     He's a proper installable app now (assets/manifest.webmanifest):
+     home-screen icon, full-screen, portrait, no browser bars. The
+     little pill top-left either fires Chrome's own install prompt or,
+     when the browser doesn't offer one, explains the two taps that do
+     it. Once installed the pill never shows again. */
+  var installWrap=document.getElementById('installWrap'),
+      installBtn=document.getElementById('installBtn'),
+      installBtnText=document.getElementById('installBtnText'),
+      installDismiss=document.getElementById('installDismiss'),
+      installOverlay=document.getElementById('installOverlay'),
+      installTitle=document.getElementById('installTitle'),
+      installSteps=document.getElementById('installSteps'),
+      installNote=document.getElementById('installNote'),
+      installCloseBtn=document.getElementById('installCloseBtn');
+  var deferredInstall=null, installDismissed=false;
+  var INSTALL_T={
+    en:{pill:'Install on phone',dismiss:'Dismiss install suggestion',
+        title:'Put me on your phone',
+        steps:['Open this page in Chrome on the phone.',
+               'Tap the ⋮ menu, top right.',
+               'Tap “Install app” — or “Add to Home screen”.',
+               'Confirm, and I appear on the home screen with my own icon. Open me from there and allow the microphone.'],
+        note:'Once installed I open full-screen with my own icon, I keep my voice and my dance on the phone so I work largely offline (only the weather and hearing you need internet), and I stay awake while I\u2019m open — just keep the phone plugged in. If Chrome ever says the app cannot be installed, use ⋮ → “Add to Home screen” instead — you get the same icon and the same monster.',
+        close:'Got it'},
+    ro:{pill:'Pune-mă pe telefon',dismiss:'Închide sugestia de instalare',
+        title:'Pune-mă pe telefon',
+        steps:['Deschide pagina asta în Chrome, pe telefon.',
+               'Apasă meniul ⋮, sus în dreapta.',
+               'Apasă „Install app” — sau „Add to Home screen”.',
+               'Confirmă, și apar pe ecranul principal cu iconița mea. Deschide-mă de acolo și permite microfonul.'],
+        note:'Odată instalat, mă deschid pe tot ecranul, cu iconița mea, îmi țin vocea și dansul pe telefon ca să merg în mare parte fără internet (doar vremea și auzul au nevoie de net) și rămân treaz cât sunt deschis — ține doar telefonul în priză. Dacă Chrome spune vreodată că aplicația nu se poate instala, folosește ⋮ → „Add to Home screen” — primești aceeași iconiță și același monstruleț.',
+        close:'Am înțeles'}
+  };
+  function isInstalledApp(){
+    try{
+      return window.matchMedia('(display-mode: fullscreen)').matches ||
+             window.matchMedia('(display-mode: standalone)').matches ||
+             window.matchMedia('(display-mode: minimal-ui)').matches ||
+             window.navigator.standalone===true;
+    }catch(e){ return false; }
+  }
+  function updateInstallText(){
+    var t=INSTALL_T[lang];
+    installBtnText.textContent=t.pill;
+    installDismiss.setAttribute('aria-label',t.dismiss);
+    installTitle.textContent=t.title;
+    installNote.textContent=t.note;
+    installCloseBtn.textContent=t.close;
+    installSteps.innerHTML='';
+    t.steps.forEach(function(step,i){
+      var li=document.createElement('li');
+      var num=document.createElement('span');
+      num.className='step-num'; num.textContent=String(i+1);
+      var txt=document.createElement('span');
+      txt.textContent=step;
+      li.appendChild(num); li.appendChild(txt);
+      installSteps.appendChild(li);
+    });
+  }
+  function installMakesSense(){
+    /* the pill only appears where installing is actually possible:
+       Chrome offered its prompt, or this is a touch phone in a real
+       browser tab — never inside an embedded view or on a desktop */
+    if(deferredInstall) return true;
+    var touch=false;
+    try{ touch=window.matchMedia('(pointer: coarse)').matches; }catch(e){}
+    return touch && !micFramed();
+  }
+  function refreshInstallPill(){
+    installWrap.hidden=installDismissed || isInstalledApp() || !installMakesSense();
+  }
+  updateInstallText();
+  refreshInstallPill();
+  langBtn.addEventListener('click',updateInstallText);
+  window.addEventListener('beforeinstallprompt',function(ev){
+    ev.preventDefault(); /* keep Chrome's prompt for our pill's tap */
+    deferredInstall=ev;
+    refreshInstallPill();
+  });
+  window.addEventListener('appinstalled',function(){
+    deferredInstall=null;
+    installDismissed=true;
+    refreshInstallPill();
+    hideInstallCard();
+  });
+  function showInstallCard(){
+    updateInstallText();
+    installOverlay.hidden=false;
+    installCloseBtn.focus();
+  }
+  function hideInstallCard(){
+    installOverlay.hidden=true;
+  }
+  installBtn.addEventListener('click',function(){
+    blip(660,.08);
+    if(deferredInstall){
+      var promptEvent=deferredInstall;
+      deferredInstall=null;
+      /* Chrome's own install dialog (not a page dialog) */
+      var showInstallPrompt=promptEvent.prompt.bind(promptEvent);
+      showInstallPrompt();
+      if(promptEvent.userChoice && promptEvent.userChoice.then){
+        promptEvent.userChoice.then(function(choice){
+          if(choice && choice.outcome==='accepted'){
+            installDismissed=true; refreshInstallPill();
+          }else showInstallCard(); /* the manual two taps still work */
+        }).catch(function(){ showInstallCard(); });
+      }
+      return;
+    }
+    showInstallCard();
+  });
+  installDismiss.addEventListener('click',function(){
+    installDismissed=true;
+    refreshInstallPill();
+    talkBtn.focus();
+  });
+  installCloseBtn.addEventListener('click',function(){
+    hideInstallCard();
+    installBtn.focus();
+  });
+  installOverlay.addEventListener('keydown',function(ev){
+    if(ev.key==='Escape'){ ev.preventDefault(); installCloseBtn.click(); }
+    else if(ev.key==='Tab'){ ev.preventDefault(); installCloseBtn.focus(); }
+  });
+
+  /* his bytes on the phone: the service worker precaches this page,
+     both monster loops, the poster, the icons and every voice clip
+     (weather fragments included), so the installed app opens and
+     talks largely offline; live weather is never cached. On plain
+     static hosting the worker sits at the site root (sw.js) and
+     controls the whole site — that, with the root manifest whose
+     start_url is this page, is what makes Chrome offer a real
+     install. Hosts that only serve this page plus assets/ fall back
+     to the worker under assets/. */
+  function registerServiceWorker(){
+    if(!('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.register('sw.js')
+      .catch(function(){
+        return navigator.serviceWorker.register('assets/sw.js');
+      })
+      .catch(function(){ /* no worker here: he still installs and talks */ });
+  }
+  if(document.readyState==='complete') setTimeout(registerServiceWorker,1200);
+  else window.addEventListener('load',function(){
+    setTimeout(registerServiceWorker,1200);
+  });
+
+  /* a desk monster shouldn't fall asleep mid-conversation: after the
+     first tap, keep the screen awake while he's open (the phone still
+     wants its charger) and re-ask whenever he comes back to the front */
+  var wakeLock=null, wantWakeLock=false;
+  function requestWakeLock(){
+    if(!wantWakeLock || wakeLock || document.hidden) return;
+    if(!navigator.wakeLock || !navigator.wakeLock.request) return;
+    navigator.wakeLock.request('screen').then(function(lock){
+      wakeLock=lock;
+      lock.addEventListener('release',function(){ wakeLock=null; });
+    }).catch(function(){ wakeLock=null; });
+  }
+  screenEl.addEventListener('pointerdown',function(){
+    wantWakeLock=true;
+    requestWakeLock();
+  });
+  /* waking up: the splash breathes for a moment, then melts away as
+     soon as his loop can play (or shortly after, poster or not) */
+  var bootEl=document.getElementById('boot');
+  document.getElementById('bootText').textContent=
+    lang==='ro' ? 'Muse se trezește\u2026' : 'Muse is waking up\u2026';
+  var bootGone=false, bootStart=Date.now();
+  function hideBoot(){
+    if(bootGone || !bootEl) return;
+    var wait=Math.max(0,650-(Date.now()-bootStart));
+    setTimeout(function(){
+      if(bootGone) return;
+      bootGone=true;
+      bootEl.classList.add('done');
+      setTimeout(function(){ if(bootEl.parentNode) bootEl.parentNode.removeChild(bootEl); },750);
+    },wait);
+  }
+  if(monsterVideo.readyState>=2) hideBoot();
+  else monsterVideo.addEventListener('canplay',hideBoot);
+  setTimeout(hideBoot,2400); /* never leave him behind the splash */
+  /* if the loop itself fails, he still stands there whole: the poster,
+     sharp, in place of the blurred backdrop */
+  monsterVideo.addEventListener('error',function(){
+    monsterVideo.style.display='none';
+    var bg=document.getElementById('sceneBg');
+    if(bg){ bg.style.filter='none'; bg.style.transform='none'; }
+    hideBoot();
+  },true);
+
+  /* offline honesty: weather and hearing need internet, the rest of
+     him lives on the phone */
+  var netPill=document.getElementById('netPill'), netTimer=null;
+  var NET_T={
+    en:{off:'You\u2019re offline \u2014 jokes, games and my voice still work; weather and hearing you need internet.',
+        on:'Back online. I can hear you and check the weather again.'},
+    ro:{off:'Ești offline \u2014 glumele, jocurile și vocea mea merg în continuare; vremea și auzul au nevoie de internet.',
+        on:'Din nou online. Te pot auzi și pot verifica vremea.'}
+  };
+  function showNet(online){
+    clearTimeout(netTimer);
+    netPill.textContent=online?NET_T[lang].on:NET_T[lang].off;
+    netPill.hidden=false;
+    if(online) netTimer=setTimeout(function(){ netPill.hidden=true; },3200);
+  }
+  window.addEventListener('offline',function(){ showNet(false); });
+  window.addEventListener('online',function(){ showNet(true); });
+  langBtn.addEventListener('click',function(){
+    if(!netPill.hidden) netPill.textContent=NET_T[lang].off;
+  });
+  if(navigator.onLine===false) showNet(false);
+
+  document.addEventListener('visibilitychange',requestWakeLock);
+
+  langBtn.textContent=lang.toUpperCase();
+  document.getElementById('typeInput').placeholder=T[lang].placeholder;
+  setState('idle');
+  showSaid(lang==='ro'?'Salut Paul, salut Maria.':'Hi Paul, hi Maria.');
+  initMicPopup(); /* first run: "Turn on my ears?" unless already granted */
+  setTimeout(function(){ greet(true); },650);
+})();
+</script>
+</body>
+</html>
