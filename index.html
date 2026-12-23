@@ -515,26 +515,22 @@
   }
   function mouthLoop(){
     cancelAnimationFrame(mouthRaf);
-    var data=new Uint8Array(256), quiet=0;
-    function frame(){
-      if(curState!=='speaking'){ return; }
-      var level=0;
-      if(voiceAnalyser){
-        voiceAnalyser.getByteTimeDomainData(data);
-        var sum=0; for(var i=0;i<data.length;i++){ var v=(data[i]-128)/128; sum+=v*v; }
-        level=Math.sqrt(sum/data.length);
-      }
+    var lastT=-1, still=0;
+    function frame(now){
+      if(curState!=='speaking') return;
+      var a=document.getElementById('voiceAudio');
+      var advancing=a && !a.paused && a.currentTime!==lastT;
+      lastT=a?a.currentTime:-1;
       if(talkingVideo){
-        if(level<0.012){ quiet++; if(quiet>7 && !talkingVideo.paused) talkingVideo.pause(); }
-        else{
-          quiet=0;
+        if(advancing){
+          still=0;
           if(talkingVideo.paused){ var pr=talkingVideo.play(); if(pr&&pr.catch)pr.catch(function(){}); }
-          talkingVideo.playbackRate=Math.min(1.7,Math.max(0.55,0.65+level*5));
-        }
+          talkingVideo.playbackRate=1+0.35*Math.sin(now/180)+0.15*Math.sin(now/67);
+        }else if(++still>20 && !talkingVideo.paused){ talkingVideo.pause(); }
       }
       mouthRaf=requestAnimationFrame(frame);
     }
-    frame();
+    mouthRaf=requestAnimationFrame(frame);
   }
   function startTalking(){
     if(reducedMotion || !talkingVideo) return;
@@ -559,7 +555,7 @@
   function setState(s){
     curState=s;
     screenEl.setAttribute('data-state',s);
-    if(s==='speaking'){ ensureVoiceAnalyser(); startTalking(); mouthLoop(); syncCaption(); }
+    if(s==='speaking'){ startTalking(); mouthLoop(); syncCaption(); }
     else { cancelAnimationFrame(mouthRaf); stopTalking(); if(s==='idle') finishCaption(); }
     var t=T[lang];
     stateLabel.textContent = s==='listening'?t.listening : s==='thinking'?t.thinking : s==='speaking'?t.speaking : t.idle;
@@ -1147,6 +1143,17 @@
       return 'Let\u2019s build a story together. A little purple monster woke up on a desk in Bucharest, and found a tiny door behind the coffee cup. What was behind the door?'; }
     if(has('word game','word association')){ wordStep=1;
       return 'Word game. I say a word, you say the first word that comes to mind. Ready? Moon.'; }
+    if(has('deep','philosophy','thought'))
+      return pick(['Here is a thought: you are not behind. You are on a road nobody else can see.',
+        'The stars you see tonight left their light before you were born. You are looking at the past.',
+        'A year from now, you will wish you had started today. So start tiny.']);
+    if(has('riddle'))
+      return pick(['Riddle: I speak without a mouth and hear without ears. What am I? An echo.',
+        'Riddle: the more of me you take, the more you leave behind. What am I? Footsteps.']);
+    if(has('christmas','merry'))
+      return 'Merry Christmas. May your house be warm and your people close.';
+    if(has('new year'))
+      return 'New year, same monster, better questions.';
     if(has('challenge','provocare'))
       return 'Daily challenge: drink a glass of water, stretch for one minute, and send someone a kind message.';
     if(has('breathe','breathing','respira'))
@@ -1481,6 +1488,16 @@
       'memory-hello':'I remember you. We have talked before, and I liked it.'
     };
     for(var gl in gameLines) CLIP_BY_TEXT[gameLines[gl]]=gl;
+    var deepLines={
+      'deep-1':'Here is a thought: you are not behind. You are on a road nobody else can see.',
+      'deep-2':'The stars you see tonight left their light before you were born. You are looking at the past.',
+      'deep-3':'A year from now, you will wish you had started today. So start tiny.',
+      'riddle-1':'Riddle: I speak without a mouth and hear without ears. What am I? An echo.',
+      'riddle-2':'Riddle: the more of me you take, the more you leave behind. What am I? Footsteps.',
+      'christmas-1':'Merry Christmas. May your house be warm and your people close.',
+      'newyear-1':'New year, same monster, better questions.'
+    };
+    for(var dl in deepLines) CLIP_BY_TEXT[deepLines[dl]]=dl;
   })();
   function clipFor(text){
     if(lang!=='en') return null; /* Muse's voice doesn't speak Romanian yet */
@@ -1612,10 +1629,8 @@
     /* Muse's real voice, from the recording, played straight from the
        element (never through Web Audio — see the note by the wave) */
     try{
-      if(preparedClip!==clip){
-        voiceAudio.pause();
-        voiceAudio.src='assets/voice/'+clip+'.mp3';
-      }
+      voiceAudio.pause();
+      if(preparedClip!==clip) voiceAudio.src='assets/voice/'+clip+'.mp3';
       preparedClip=null;
       voiceAudio.muted=false;
       voiceAudio.volume=1;
@@ -1629,9 +1644,17 @@
       };
       var p=voiceAudio.play();
       if(p && p.then) p.then(function(){
-        /* some webviews re-mute an element that was primed muted */
         voiceAudio.muted=false; voiceAudio.volume=1;
-      }).catch(fallback);
+        if(onStart) onStart();
+      }).catch(function(){
+        /* one retry after a beat, then fallback */
+        setTimeout(function(){
+          if(finished||fellBack||tok!==voiceToken) return;
+          voiceAudio.muted=false; voiceAudio.volume=1;
+          var p2=voiceAudio.play();
+          if(p2&&p2.then)p2.then(function(){ if(onStart)onStart(); }).catch(fallback);
+        },350);
+      });
       /* watchdog: if the clip isn't actually advancing shortly after it
          should have started, the webview blocked it — use the browser
          voice rather than leave him silent */
@@ -1642,7 +1665,7 @@
           if(finished || fellBack || tok!==voiceToken) return;
           if(voiceAudio.paused || voiceAudio.currentTime===t0) fallback();
         },1200);
-      },1400);
+      },900);
       setTimeout(fin,30000); /* never leave him stuck mid-sentence */
     }catch(e){ fallback(); }
   }
