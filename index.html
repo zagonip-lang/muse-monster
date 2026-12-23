@@ -506,7 +506,7 @@
       if(!voiceSource){
         var a=document.getElementById('voiceAudio');
         voiceSource=ctx.createMediaElementSource(a);
-        voiceAnalyser=ctx.createAnalyser(); voiceAnalyser.fftSize=512;
+        voiceAnalyser=ctx.createAnalyser(); voiceAnalyser.fftSize=256;
         voiceAnalyser.smoothingTimeConstant=0.35;
         voiceSource.connect(voiceAnalyser); voiceAnalyser.connect(ctx.destination);
       }
@@ -712,7 +712,7 @@
   }
 
   function sizeWave(){
-    var dpr=Math.min(2,window.devicePixelRatio||1);
+    var dpr=1; /* lag fix */
     waveW=siriCanvas.clientWidth||300;
     waveH=siriCanvas.clientHeight||68;
     siriCanvas.width=Math.round(waveW*dpr);
@@ -780,6 +780,7 @@
   function waveFrame(now){
     waveRaf=0;
     if(!waveVisible || document.hidden) return;
+    if(now-waveLast<33){ waveRaf=requestAnimationFrame(waveFrame); return; } /* 30fps cap */
     var dt=Math.min(0.05,(now-waveLast)/1000||0.016);
     waveLast=now;
     wavePhase+=dt*(0.85+waveEnergy*2.6);
@@ -893,6 +894,17 @@
   };
   var rot={jokes:0,facts:0,wyr:0,compliments:0,ideas:0};
   var game=null, pendingWyr=false, lastKind=null, fallbackRot=0;
+  var trivia=null, storyStep=0, wordStep=0;
+  var TRIVIA=[
+    ['Which planet is known as the Red Planet?','mars','trivia-1'],
+    ['How many legs does a spider have?','8|eight','trivia-2'],
+    ['What is the capital of France?','paris','trivia-3'],
+    ['Which animal is known as man\u2019s best friend?','dog','trivia-4'],
+    ['How many days are there in a leap year?','366','trivia-5'],
+    ['What color do you get when you mix blue and yellow?','green','trivia-6'],
+    ['Which ocean is the largest?','pacific','trivia-7'],
+    ['How many continents are there on Earth?','7|seven','trivia-8']];
+  var triviaIdx=0;
   function pick(kind){
     var arr=CONTENT[lang][kind];
     var v=arr[rot[kind]%arr.length];
@@ -1111,6 +1123,36 @@
           : (ro?'Mai mic. Încearcă din nou.':'Lower. Try again.');
       }
     }
+    if(trivia!==null){
+      var ok=new RegExp('\\b('+trivia[1]+')\\b').test(q);
+      var wasQ=trivia; trivia=null;
+      return ok?'Correct. Very impressive, for a human.'
+               :'Not quite. But I like the confidence.';
+    }
+    if(storyStep>0){
+      storyStep++;
+      if(storyStep>3){ storyStep=0; return 'And that is how the little monster became a legend. The end, for now.'; }
+      return 'Oh, I like that. And then what happened?';
+    }
+    if(wordStep>0){
+      wordStep++;
+      if(wordStep===2) return 'Interesting. Next word: coffee.';
+      wordStep=0; return 'Your brain makes beautiful connections. Game over, champion.';
+    }
+    if(has('trivia','quiz')){
+      var t=TRIVIA[triviaIdx%TRIVIA.length]; triviaIdx++; trivia=t;
+      return t[0];
+    }
+    if(has('story','poveste')){ storyStep=1;
+      return 'Let\u2019s build a story together. A little purple monster woke up on a desk in Bucharest, and found a tiny door behind the coffee cup. What was behind the door?'; }
+    if(has('word game','word association')){ wordStep=1;
+      return 'Word game. I say a word, you say the first word that comes to mind. Ready? Moon.'; }
+    if(has('challenge','provocare'))
+      return 'Daily challenge: drink a glass of water, stretch for one minute, and send someone a kind message.';
+    if(has('breathe','breathing','respira'))
+      return 'Breathe with me. In for four, hold for four, out for four. Again.';
+    if(has('remember me','do you remember'))
+      return 'I remember you. We have talked before, and I liked it.';
     /* answering a would-you-rather */
     if(pendingWyr && has('first','second','prima','a doua','fly','invisible','beach','mountain','sing','dance','past','future',
                           'chef','driver','ocean','outer space',
@@ -1417,6 +1459,28 @@
       'extra-paul':'Paul is my co-creator. He keeps me talking, and he has excellent taste in monsters.'
     };
     for(var en2 in extraLines) CLIP_BY_TEXT[extraLines[en2]]=en2;
+    var gameLines={
+      'trivia-1':'Which planet is known as the Red Planet?',
+      'trivia-2':'How many legs does a spider have?',
+      'trivia-3':'What is the capital of France?',
+      'trivia-4':'Which animal is known as man\u2019s best friend?',
+      'trivia-5':'How many days are there in a leap year?',
+      'trivia-6':'What color do you get when you mix blue and yellow?',
+      'trivia-7':'Which ocean is the largest?',
+      'trivia-8':'How many continents are there on Earth?',
+      'trivia-right':'Correct. Very impressive, for a human.',
+      'trivia-wrong':'Not quite. But I like the confidence.',
+      'story-start':'Let\u2019s build a story together. A little purple monster woke up on a desk in Bucharest, and found a tiny door behind the coffee cup. What was behind the door?',
+      'story-next':'Oh, I like that. And then what happened?',
+      'story-end':'And that is how the little monster became a legend. The end, for now.',
+      'word-start':'Word game. I say a word, you say the first word that comes to mind. Ready? Moon.',
+      'word-next':'Interesting. Next word: coffee.',
+      'word-end':'Your brain makes beautiful connections. Game over, champion.',
+      'challenge':'Daily challenge: drink a glass of water, stretch for one minute, and send someone a kind message.',
+      'breathe':'Breathe with me. In for four, hold for four, out for four. Again.',
+      'memory-hello':'I remember you. We have talked before, and I liked it.'
+    };
+    for(var gl in gameLines) CLIP_BY_TEXT[gameLines[gl]]=gl;
   })();
   function clipFor(text){
     if(lang!=='en') return null; /* Muse's voice doesn't speak Romanian yet */
