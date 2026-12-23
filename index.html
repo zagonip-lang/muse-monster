@@ -1070,26 +1070,40 @@
     return Promise.race([req,timeout]).catch(function(){ return failResult; });
   }
 
-  /* live knowledge: Wikipedia in his language, two spoken sentences */
+  /* live knowledge: search the internet — DuckDuckGo instant answers
+     first, then Wikipedia — two spoken-caption sentences */
   function fetchKnowledge(qRaw){
-    var ro=lang==='ro';
-    var query=qRaw.replace(/^(ce este|ce e|cine este|cine e|cine a fost|unde este|unde e|cand a fost|de ce|spune-mi despre|spune mi despre|what is|who is|who was|where is|when was|tell me about|explain)\s+/i,'')
+    var query=qRaw.replace(/^(ce este|ce e|cine este|cine e|cine a fost|unde este|unde e|cand a fost|de ce|spune-mi despre|spune mi despre|what is|who is|who was|where is|when was|why is|why do|how does|how do|tell me about|explain|search for|look up)\s+/i,'')
       .replace(/[?!.]+$/,'').trim() || qRaw;
-    var fail=ro?'Am căutat, dar n-am găsit un răspuns bun pentru asta. Întreabă-mă altfel, sau cere o glumă, vremea, un joc.'
-               :'I looked, but I could not find a good answer for that. Ask me another way, or try a joke, the weather, a game.';
-    var url='https://'+(ro?'ro':'en')+'.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch='+
-      encodeURIComponent(query)+'&gsrlimit=1&prop=extracts&exintro&explaintext&exsentences=2&format=json&origin=*';
-    var req=fetch(url).then(function(r){ return r.json(); }).then(function(data){
-      var pages=data&&data.query&&data.query.pages;
-      if(!pages) return fail;
-      for(var k in pages){
-        var ex=(pages[k].extract||'').replace(/\s+/g,' ').trim();
-        if(ex) return ex.length>420?ex.slice(0,420).replace(/\s+\S*$/,'')+'.':ex;
-      }
-      return fail;
-    }).catch(function(){ return fail; });
-    var timeout=new Promise(function(resolve){ setTimeout(function(){ resolve(fail); },8000); });
-    return Promise.race([req,timeout]);
+    var fail='I searched the internet, but I could not find a good answer for that. Ask me another way, or try a joke, the weather, a game.';
+    function clean(t){ return (t||'').replace(/\s+/g,' ').trim(); }
+    function trim(t){ t=clean(t); return t.length>420?t.slice(0,420).replace(/\s+\S*$/,'')+'.':t; }
+    var ddg=fetch('https://api.duckduckgo.com/?q='+encodeURIComponent(query)+'&format=json&no_html=1&skip_disambig=1')
+      .then(function(r){return r.json();})
+      .then(function(d){
+        var t=clean(d.AbstractText)||clean(d.Answer)||clean(d.Definition);
+        if(t) return trim(t);
+        if(d.RelatedTopics&&d.RelatedTopics.length){
+          for(var i=0;i<d.RelatedTopics.length;i++){
+            if(d.RelatedTopics[i].Text) return trim(d.RelatedTopics[i].Text);
+          }
+        }
+        return null;
+      }).catch(function(){return null;});
+    var wiki=fetch('https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch='+
+      encodeURIComponent(query)+'&gsrlimit=1&prop=extracts&exintro&explaintext&exsentences=2&format=json&origin=*')
+      .then(function(r){return r.json();})
+      .then(function(data){
+        var pages=data&&data.query&&data.query.pages;
+        if(!pages) return null;
+        for(var k in pages){ var ex=clean(pages[k].extract); if(ex) return trim(ex); }
+        return null;
+      }).catch(function(){return null;});
+    var both=Promise.all([ddg,wiki]).then(function(res){
+      return res[0]||res[1]||fail;
+    });
+    var timeout=new Promise(function(resolve){ setTimeout(function(){resolve(fail);},9000); });
+    return Promise.race([both,timeout]);
   }
 
   function answer(qRaw){
@@ -1506,7 +1520,7 @@
       if(!('caches' in window)) return;
       var names={}; for(var t in CLIP_BY_TEXT) names[CLIP_BY_TEXT[t]]=1;
       ['extra-know','greet','wx-intro','wx-fail'].forEach(function(n){names[n]=1;});
-      caches.open('muse-monster-v11').then(function(cache){
+      caches.open('muse-monster-v12').then(function(cache){
         Object.keys(names).forEach(function(n,i){
           setTimeout(function(){ cache.add('assets/voice/'+n+'.mp3').catch(function(){}); }, i*120);
         });
