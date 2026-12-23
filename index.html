@@ -410,7 +410,7 @@
   </div>
 
   <div class="toggles">
-    <button class="toggle" id="langBtn" type="button" aria-label="Switch language between English and Romanian">EN</button>
+    <button class="toggle" id="langBtn" style="display:none" type="button" aria-label="Switch language between English and Romanian">EN</button>
     <button class="toggle" id="soundBtn" type="button" aria-pressed="true" aria-label="Toggle spoken replies">♪</button>
     <button class="toggle" id="typeBtn" type="button" aria-expanded="false" aria-label="Type instead of talking">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M6 14h.01M18 14h.01M9 14h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
@@ -428,7 +428,7 @@
       <p class="said" id="said"></p>
     </div>
 
-    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v23</p>
+    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v24</p>
     <canvas class="siri-wave" id="siriWave" aria-hidden="true"></canvas>
 
     <button class="talk" id="talkBtn" type="button" aria-label="Tap to talk">
@@ -872,7 +872,7 @@
     }
   };
   var rot={}; try{rot=JSON.parse(localStorage.getItem('lm-rot')||'{}');}catch(e){} 
-  var game=null, pendingWyr=false, lastKind=null, fallbackRot=0;
+  var game=null, pendingWyr=false, lastKind=null, fallbackRot=0, lastQuery=null;
   var trivia=null, storyStep=0, wordStep=0;
   var TRIVIA=[
     ['Which planet is known as the Red Planet?','mars','trivia-1'],
@@ -884,6 +884,12 @@
     ['Which ocean is the largest?','pacific','trivia-7'],
     ['How many continents are there on Earth?','7|seven','trivia-8']];
   var triviaIdx=0;
+  function pickFrom(arr,key){
+    if(typeof rot[key]!=='number') rot[key]=Math.floor(Math.random()*arr.length);
+    var v=arr[rot[key]%arr.length]; rot[key]++;
+    try{localStorage.setItem('lm-rot',JSON.stringify(rot));}catch(e){}
+    return v;
+  }
   function pick(kind){
     var arr=CONTENT[lang][kind];
     if(typeof rot[kind]!=='number') rot[kind]=Math.floor(Math.random()*arr.length);
@@ -1058,11 +1064,11 @@
   /* live knowledge: search the internet — DuckDuckGo instant answers
      first, then Wikipedia — two spoken-caption sentences */
   function fetchKnowledge(qRaw){
-    var query=qRaw.replace(/^(ce este|ce e|cine este|cine e|cine a fost|unde este|unde e|cand a fost|de ce|spune-mi despre|spune mi despre|what is|who is|who was|where is|when was|why is|why do|how does|how do|tell me about|explain|search for|look up)\s+/i,'')
+    var query=qRaw.replace(/^(ce este|ce e|cine este|cine e|cine a fost|unde este|unde e|cand a fost|de ce|spune-mi despre|spune mi despre|what is|who is|who was|where is|when was|why is|why do|how does|how do|how tall is|how tall are|how old is|how old are|how many|how much|how far is|how long is|tell me about|explain|search for|look up)\s+/i,'')
       .replace(/[?!.]+$/,'').trim() || qRaw;
     var fail='I searched the internet, but I could not find a good answer for that. Ask me another way, or try a joke, the weather, a game.';
     function clean(t){ return (t||'').replace(/\s+/g,' ').trim(); }
-    function trim(t){ t=clean(t); return t.length>420?t.slice(0,420).replace(/\s+\S*$/,'')+'.':t; }
+    function trim(t){ t=clean(t); return t.length>300?t.slice(0,300).replace(/\s+\S*$/,'')+'.':t; }
     var ddg=fetch('https://api.duckduckgo.com/?q='+encodeURIComponent(query)+'&format=json&no_html=1&skip_disambig=1')
       .then(function(r){return r.json();})
       .then(function(d){
@@ -1076,12 +1082,18 @@
         return null;
       }).catch(function(){return null;});
     var wiki=fetch('https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch='+
-      encodeURIComponent(query)+'&gsrlimit=1&prop=extracts&exintro&explaintext&exsentences=2&format=json&origin=*')
+      encodeURIComponent(query)+'&gsrlimit=3&prop=extracts&exintro&explaintext&exsentences=2&format=json&origin=*')
       .then(function(r){return r.json();})
       .then(function(data){
         var pages=data&&data.query&&data.query.pages;
         if(!pages) return null;
-        for(var k in pages){ var ex=clean(pages[k].extract); if(ex) return trim(ex); }
+        var keys=Object.keys(pages).sort(function(a,b){
+          return (pages[a].index||99)-(pages[b].index||99); });
+        for(var ki=0;ki<keys.length;ki++){
+          var pg=pages[keys[ki]], title=pg.title||'';
+          if(/^(list of|index of)/i.test(title) || /disambiguation/i.test(title)) continue;
+          var ex=clean(pg.extract); if(ex) return trim(ex);
+        }
         return null;
       }).catch(function(){return null;});
     var both=Promise.all([ddg,wiki]).then(function(res){
@@ -1098,11 +1110,108 @@
     }
     var ro=lang==='ro';
     function has(){
-      for(var i=0;i<arguments.length;i++)
-        if(q.indexOf(normCore(arguments[i]))>-1) return true;
+      var STEMS={'glum':1,'curios':1,'muzic':1,'calator':1,'invat':1,'multum':1,
+        'concentr':1,'stresat':1,'obosit':1,'fericit':1,'bucuros':1,'nervos':1,
+        'vreme':1,'ploa':1,'ninge':1,'zapada':1,'innorat':1,'umbrela':1,'cantec':1,'melodie':1,'vacanta':1,'mancare':1,
+        'mananc':1,'foame':1,'gatesc':1,'reteta':1,'istorie':1,'stiinta':1,
+        'fotbal':1,'telefon':1,'padure':1,'sanatate':1,'iubire':1,'dragoste':1,
+        'munca':1,'dimineata':1,'prieten':1,'familie':1,'obiectiv':1,'energie':1,
+        'carte':1,'carti':1,'citesc':1,'citit':1,'cafea':1,'cafeaua':1,
+        'caine':1,'pisica':1,'animale':1,'planeta':1,'stele':1,'univers':1,
+        'sambata':1,'duminica':1,'visat':1,'visez':1,'salut':1,'ajutor':1,'ghicim':1,'ghiceste':1,'numar':1,'trist':1,
+        'happy':1,'tired':1,'stressed':1,'anxious':1,'panic':1,
+        'music':1,'movie':1,'travel':1,'holiday':1,'vacation':1,'hungry':1,
+        'eating':1,'cook':1,'recipe':1,'history':1,'science':1,'football':1,
+        'gadget':1,'phone':1,'computer':1,'painting':1,'nature':1,'forest':1,
+        'health':1,'sleep':1,'money':1,'love':1,'work':1,'learn':1,'morning':1,
+        'evening':1,'friend':1,'family':1,'goal':1,'calm':1,'relax':1,
+        'energy':1,'focus':1,'book':1,'reading':1,'coffee':1,'espresso':1,
+        'cappuccino':1,'animal':1,'space':1,'planet':1,'stars':1,
+        'weekend':1,'saturday':1,'sunday':1,'dream':1,'dreams':1,'hello':1,
+        'thank':1,'weather':1,'temperature':1,'forecast':1,'raining':1,
+        'rainy':1,'snowing':1,'sunny':1,'cloudy':1,'degrees':1,'umbrella':1,
+        'joke':1,'funny':1,'fact':1,'interesting':1,'compliment':1,'idea':1,
+        'bored':1,'guess':1,'surprise':1,'christmas':1,'merry':1,'challenge':1,
+        'breathe':1,'breathing':1,'trivia':1,'quiz':1,'story':1,'deep':1,
+        'philosophy':1,'thought':1,'riddle':1,'bucharest':1,'bucuresti':1,
+        'bucurestiul':1,'maria':1,'paul':1,'sport':1,'technology':1,'today':1,};
+      for(var i=0;i<arguments.length;i++){
+        var n=normCore(arguments[i]).trim();
+        if(!n) continue;
+        if(q.indexOf(' '+n+' ')>-1) return true;          /* whole word/phrase */
+        if(n.indexOf(' ')<0 && STEMS[n] && q.indexOf(' '+n)>-1) return true; /* stem at word start: jokes, muzica... */
+      }
       return false;
     }
 
+    /* escape any game/topic with a clear new intent */
+    if((game!==null||trivia!==null||storyStep>0||wordStep>0||pendingWyr) &&
+       has('stop','cancel','never mind','forget it','joke','weather','what time',
+           'thank','bye','hello','trivia','quiz','story','word game','deep',
+           'riddle','challenge','breathe','surprise','help','what can you do')){
+      game=null; trivia=null; storyStep=0; wordStep=0; pendingWyr=false;
+    }
+    /* ---- smarter: teach / recall memory ---- */
+    var teach=qRaw.match(/remember that\s+(.+)/i);
+    if(teach){
+      try{
+        var mem=JSON.parse(localStorage.getItem('lm-memory')||'[]');
+        mem.push(teach[1].replace(/[.!?]+$/,'').trim());
+        if(mem.length>20) mem=mem.slice(-20);
+        localStorage.setItem('lm-memory',JSON.stringify(mem));
+      }catch(e){}
+      return 'Got it. I will remember that: '+teach[1].replace(/[.!?]+$/,'').trim()+'.';
+    }
+    if(has('what did i tell you','what do you remember','what have i told you')){
+      var mem2=[]; try{mem2=JSON.parse(localStorage.getItem('lm-memory')||'[]');}catch(e){}
+      return mem2.length ? 'You told me: '+mem2.join('. ')+'.'
+                         : 'You have not taught me anything yet. Say: remember that, and then the thing.';
+    }
+    /* ---- smarter: context follow-up re-searches last query ---- */
+    if(lastQuery && q.trim().length<45 &&
+       has('why','tell me more','more about that','explain more','go on','and then','how so','really')){
+      return {knowledge:lastQuery+' explained in more detail'};
+    }
+    /* ---- smarter: coin, dice, choose ---- */
+    if(has('flip a coin','coin flip','heads or tails'))
+      return 'I flipped a coin for you: '+(Math.random()<0.5?'heads.':'tails.');
+    if(has('roll a dice','roll the dice','roll a die','dice roll'))
+      return 'I rolled the dice: '+(1+Math.floor(Math.random()*6))+'.';
+    var choose=qRaw.match(/choose(?: between)?\s+(.+?)\s+or\s+(.+?)[?.!]*$/i);
+    if(choose)
+      return 'I choose '+(Math.random()<0.5?choose[1].trim():choose[2].trim())+'. The monster has spoken.';
+    /* ---- smarter: days until ---- */
+    var until=q.match(/how many days (?:until|till|to) (.+?) ?$/);
+    if(until){
+      var target=null, now0=new Date(); now0.setHours(0,0,0,0);
+      var what=until[1].trim();
+      function nextDate(m,d){ var t=new Date(now0.getFullYear(),m,d);
+        if(t<now0) t=new Date(now0.getFullYear()+1,m,d); return t; }
+      if(what.indexOf('christmas')>-1) target=nextDate(11,25);
+      else if(what.indexOf('new year')>-1) target=nextDate(0,1);
+      else{
+        var MONTHS={january:0,february:1,march:2,april:3,may:4,june:5,july:6,
+          august:7,september:8,october:9,november:10,december:11};
+        var dm=what.match(/(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)/) ||
+               what.match(/([a-z]+)\s+(\d{1,2})(?:st|nd|rd|th)?/);
+        if(dm){
+          var dnum=/^\d/.test(dm[1])?parseInt(dm[1],10):parseInt(dm[2],10);
+          var mname=/^\d/.test(dm[1])?dm[2]:dm[1];
+          if(mname in MONTHS && dnum>=1 && dnum<=31) target=nextDate(MONTHS[mname],dnum);
+        }
+      }
+      if(target){
+        var days=Math.round((target-now0)/86400000);
+        return days===0 ? 'That is today. No waiting at all.'
+             : 'There are '+days+(days===1?' day':' days')+' until then.';
+      }
+    }
+    /* ---- smarter: percent math ---- */
+    var pct=q.match(/([0-9]+(?:\.[0-9]+)?)\s*(?:%|percent)\s+of\s+([0-9]+(?:\.[0-9]+)?)/);
+    if(pct){
+      var pv=parseFloat(pct[1])/100*parseFloat(pct[2]);
+      return 'That makes '+(Math.round(pv*100)/100)+'.';
+    }
     /* guess-a-number game in progress */
     if(game!==null){
       if(has('give up','renunt','spune tu')){
@@ -1146,12 +1255,12 @@
     if(has('word game','word association')){ wordStep=1;
       return 'Word game. I say a word, you say the first word that comes to mind. Ready? Moon.'; }
     if(has('deep','philosophy','thought'))
-      return pick(['Here is a thought: you are not behind. You are on a road nobody else can see.',
+      return pickFrom(['Here is a thought: you are not behind. You are on a road nobody else can see.',
         'The stars you see tonight left their light before you were born. You are looking at the past.',
-        'A year from now, you will wish you had started today. So start tiny.']);
+        'A year from now, you will wish you had started today. So start tiny.'],'deep');
     if(has('riddle'))
-      return pick(['Riddle: I speak without a mouth and hear without ears. What am I? An echo.',
-        'Riddle: the more of me you take, the more you leave behind. What am I? Footsteps.']);
+      return pickFrom(['Riddle: I speak without a mouth and hear without ears. What am I? An echo.',
+        'Riddle: the more of me you take, the more you leave behind. What am I? Footsteps.'],'riddle');
     if(has('christmas','merry'))
       return 'Merry Christmas. May your house be warm and your people close.';
     if(has('new year'))
@@ -1365,6 +1474,7 @@
       }catch(e){}
     }
     /* anything else: look it up live instead of shrugging */
+    lastQuery=qRaw;
     return {knowledge:qRaw};
   }
   /* ---------- the voice: Muse's own, the one from the chat voice notes ---------- */
@@ -1522,8 +1632,8 @@
     try{
       if(!('caches' in window)) return;
       var names={}; for(var t in CLIP_BY_TEXT) names[CLIP_BY_TEXT[t]]=1;
-      ['extra-know','greet','wx-intro','wx-fail'].forEach(function(n){names[n]=1;});
-      caches.open('muse-monster-v23').then(function(cache){
+      ['extra-know','greet','wx-intro','wx-fail','intro-little-monster'].forEach(function(n){names[n]=1;});
+      caches.open('lm-voice').then(function(cache){
         Object.keys(names).forEach(function(n,i){
           setTimeout(function(){ cache.add('assets/voice/'+n+'.mp3').catch(function(){}); }, i*120);
         });
@@ -1567,7 +1677,7 @@
     if(!clip) return;
     try{
       voiceAudio.pause();
-      voiceAudio.muted=false; voiceAudio.volume=0.01; /* quiet prime, deliver rewinds at full volume */
+      voiceAudio.muted=false; voiceAudio.volume=0; /* silent prime, deliver rewinds at full volume */
       voiceAudio.src='assets/voice/'+clip+'.mp3';
       var p=voiceAudio.play();
       if(p && p.catch) p.catch(function(){});
@@ -1580,7 +1690,7 @@
     primeTTS();
     ensureAudioCtx(); /* inside the tap, so the context actually runs */
     try{
-      voiceAudio.muted=false; voiceAudio.volume=0.01; /* never mute: some phones stay muted */
+      voiceAudio.muted=false; voiceAudio.volume=0; /* silent prime at volume 0, never muted flag */
       voiceAudio.src='assets/voice/greet.mp3';
       var p=voiceAudio.play();
       if(p && p.catch) p.catch(function(){});
@@ -1598,7 +1708,7 @@
      rather than leaving a hole in the middle */
   function speakSequence(parts,text,done,onStart){
     var tok=++voiceToken, finished=false, fellBack=false, idx=0;
-    function fin(){ if(!finished && tok===voiceToken){ finished=true; done(); } }
+    function fin(){ if(!finished){ finished=true; done(); } } /* done always, exactly once */
     function fallback(){
       if(fellBack || finished || tok!==voiceToken) return;
       fellBack=true;
@@ -1646,7 +1756,7 @@
       return;
     }
     var tok=++voiceToken, finished=false, fellBack=false;
-    function fin(){ if(!finished && tok===voiceToken){ finished=true; done(); } }
+    function fin(){ if(!finished){ finished=true; done(); } } /* done always, exactly once */
     if(!soundOn){ preparedClip=null; if(onStart) onStart(); setTimeout(fin,900); return; }
     var clip=clipFor(text);
     if(!clip){ preparedClip=null; speakRemote(text,fin,onStart); return; }
@@ -1705,7 +1815,7 @@
      the full answer still shows as the caption. */
   function speakRemote(text,done,onStart){
     var tok=++voiceToken, finished=false;
-    function fin(){ if(!finished && tok===voiceToken){ finished=true; done(); } }
+    function fin(){ if(!finished){ finished=true; done(); } } /* done always, exactly once */
     try{
       voiceAudio.pause(); voiceAudio.muted=false; voiceAudio.volume=1;
       voiceAudio.src='assets/voice/extra-know.mp3';
@@ -1791,6 +1901,7 @@
 
   var askToken=0;
   function switchLang(next){
+    next='en'; /* English only, always */
     if(next===lang) return;
     lang=next;
     langBtn.textContent=lang.toUpperCase();
@@ -1806,12 +1917,20 @@
   function ask(text){
     text=(text||'').trim(); if(!text||busy) return;
     busy=true;
-    var token=++askToken;
-    setTimeout(function(){ if(token===askToken && busy){ busy=false; setState('idle'); } },25000);
+    var token=++askToken, busyTimer=null;
+    function armBusy(ms){
+      clearTimeout(busyTimer);
+      busyTimer=setTimeout(function(){
+        if(token===askToken && busy){ busy=false; setState('idle'); }
+      },ms);
+    }
+    armBusy(60000);
     /* follow his language, so a Romanian question gets a Romanian answer
        (and the next listen happens in Romanian too) */
     /* English only: never switch language or voice */
-    var reply=answer(text);
+    var reply;
+    try{ reply=answer(text); }
+    catch(e){ reply='Hmm, my little brain hiccuped. Ask me again, or try a joke.'; }
     showHeard(text); saidEl.textContent='';
     setState('thinking'); blip(520,.12);
     function deliver(line,parts){
@@ -1820,9 +1939,9 @@
       setState('thinking'); /* mouth starts with the voice, not before */
       greet(false);
       speak(line,function(){
-        if(token===askToken){ busy=false; setState('idle'); }
+        if(token===askToken){ clearTimeout(busyTimer); busy=false; setState('idle'); }
       },parts,function(){
-        if(token===askToken) setState('speaking');
+        if(token===askToken){ armBusy(60000); setState('speaking'); } /* speech started: fresh watchdog */
       });
     }
     if(reply && typeof reply==='object' && reply.knowledge){
@@ -1830,7 +1949,7 @@
       var kpause=new Promise(function(resolve){ setTimeout(resolve,650); });
       Promise.all([fetchKnowledge(reply.knowledge),kpause]).then(function(results){
         deliver(results[0]);
-      });
+      }).catch(function(){ deliver('I searched, but something went wrong. Ask me another way.'); });
       return;
     }
     if(reply && typeof reply==='object' && reply.weather){
@@ -1842,7 +1961,7 @@
       var pause=new Promise(function(resolve){ setTimeout(resolve,650); });
       Promise.all([fetchWeather(),pause]).then(function(results){
         deliver(results[0].line,results[0].parts);
-      });
+      }).catch(function(){ deliver('I could not reach the weather just now. Ask me again in a moment.'); });
       return;
     }
     /* work out the reply now, inside the tap, so its clip can start
@@ -1867,7 +1986,7 @@
     recog=new SR();
     recog.lang = lang==='ro' ? 'ro-RO' : 'en-US';
     recog.interimResults=true; recog.maxAlternatives=1;
-    var interim=false, finalText='';
+    var interim=false, finalText='', errored=false;
     recog.onstart=function(){ listening=true; setState('listening'); blip(880,.12); startMicAnalyser(); };
     recog.onresult=function(ev){
       var txt='';
@@ -1879,6 +1998,7 @@
       showHeard(txt||'…');
     };
     recog.onerror=function(ev){
+      errored=true;
       listening=false; stopMicAnalyser(); setState('idle');
       if(interim) showHeard('');
       if(ev.error==='not-allowed'||ev.error==='service-not-allowed'){
@@ -1917,7 +2037,7 @@
     recog.onend=function(){
       listening=false; stopMicAnalyser();
       if(interim) showHeard('');
-      if(finalText.trim()){ setState('idle'); ask(finalText); }
+      if(!errored && finalText.trim()){ setState('idle'); ask(finalText); }
       else if(screenEl.getAttribute('data-state')==='listening') setState('idle');
     };
     try{ recog.start(); }catch(e){ listening=false; setState('idle'); }
@@ -2387,6 +2507,13 @@
      to the worker under assets/. */
   function registerServiceWorker(){
     if(!('serviceWorker' in navigator)) return;
+    if(navigator.serviceWorker.controller){
+      var reloaded=false;
+      navigator.serviceWorker.addEventListener('controllerchange',function(){
+        if(reloaded) return; reloaded=true;
+        window.location.reload(); /* new version took over: load it once */
+      });
+    }
     navigator.serviceWorker.register('sw.js')
       .catch(function(){
         return navigator.serviceWorker.register('assets/sw.js');
@@ -2471,7 +2598,7 @@
   setState('idle');
   document.body.classList.add('intro');
   showSaid('Hey there, I\u2019m Little Monster!');
-  setState('speaking');
+  setState('idle'); /* mouth moves only when he actually speaks */
   var introDone=false, introLayer=document.getElementById('introLayer');
   function endIntro(){
     if(introDone) return; introDone=true;

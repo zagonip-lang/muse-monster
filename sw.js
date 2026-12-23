@@ -5,7 +5,8 @@
    network-first so updates land when online; live weather never cached. */
 'use strict';
 
-var CACHE = 'muse-monster-v23';
+var CACHE = 'muse-monster-v24';
+var VOICE_CACHE = 'lm-voice'; /* voice clips survive version updates */
 var PRECACHE = ['./','index.html','manifest.webmanifest','assets/monster-poster.jpg','assets/purple-monster-loop.mp4','assets/purple-monster-talking.mp4','assets/icon-192.png','assets/icon-512.png','assets/voice/greet.mp3','assets/voice/hello.mp3','assets/voice/extra-know.mp3'];
 
 
@@ -23,7 +24,7 @@ self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(keys.map(function (key) {
-        return key === CACHE ? null : caches.delete(key);
+        return (key === CACHE || key === VOICE_CACHE) ? null : caches.delete(key);
       }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -32,7 +33,8 @@ self.addEventListener('activate', function (event) {
 function putInCache(request, response) {
   if (!response || (response.status !== 200 && response.status !== 0)) return;
   var copy = response.clone();
-  caches.open(CACHE).then(function (cache) {
+  var isVoice = /\/assets\/voice\//.test(new URL(request.url).pathname);
+  caches.open(isVoice ? VOICE_CACHE : CACHE).then(function (cache) {
     cache.put(request, copy).catch(function () {});
   });
 }
@@ -68,7 +70,7 @@ self.addEventListener('fetch', function (event) {
   }
 
   event.respondWith(
-    caches.match(request, { ignoreSearch: true }).then(function (hit) {
+    caches.match(request, { ignoreSearch: true }).then(function (hit) { /* searches lm-voice too */
       if (hit) return hit;
       return fetch(request).then(function (response) {
         putInCache(request, response);
