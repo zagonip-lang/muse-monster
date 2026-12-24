@@ -1,6 +1,6 @@
 {
-  "name": "Little Monster",
-  "short_name": "Little Monster",
+  "name": "Francesco",
+  "short_name": "Francesco",
   "id": "./index.html",
   "start_url": "./index.html?source=pwa",
   "scope": "./",
@@ -11,7 +11,7 @@
   ],
   "orientation": "portrait",
   "lang": "en",
-  "description": "Little Monster \u2014 your little purple desk monster. Tap him and talk in English.",
+  "description": "Francesco \u2014 your little purple desk monster. Tap him and talk in English.",
   "categories": [
     "entertainment",
     "lifestyle"

@@ -1,12 +1,12 @@
-/* Little Monster service worker — site root, so it controls the whole
+/* Francesco service worker — site root, so it controls the whole
    scope and Chrome can offer a real install. Precaches the page, both
    monster loops, the poster, the icons and every voice clip (weather
    fragments included) so he opens and talks largely offline. Pages are
    network-first so updates land when online; live weather never cached. */
 'use strict';
 
-var CACHE = 'muse-monster-v50';
-var VOICE_CACHE = 'lm-voice'; /* voice clips survive version updates */
+var CACHE = 'muse-monster-v51';
+var VOICE_CACHE = 'lm-voice-v51'; /* v51: new voice, old lm-voice cache deleted on activate */
 var PRECACHE = ['./','index.html','manifest.webmanifest','assets/monster-poster.jpg','assets/purple-monster-loop.mp4','assets/purple-monster-talking.mp4','assets/icon-192.png','assets/icon-512.png','assets/voice/intro-francesco.mp3','assets/voice/hello.mp3','assets/voice/extra-know.mp3'];
 
 
@@ -88,6 +88,13 @@ self.addEventListener('fetch', function (event) {
     return;
   }
 
+  if (/\/assets\/voice\//.test(url.pathname)) {
+    event.respondWith(fetch(request).then(function(response){
+      if(response.status===200) putInCache(request,response);
+      return response;
+    }).catch(function(){ return caches.match(request,{ignoreSearch:true}); }));
+    return;
+  }
   /* stale-while-revalidate: instant from cache, refreshed in the
      background so a replaced clip/video never stays stale forever */
   event.respondWith(
