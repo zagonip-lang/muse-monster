@@ -428,7 +428,7 @@
       <p class="said" id="said"></p>
     </div>
 
-    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v26</p>
+    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v27</p>
     <canvas class="siri-wave" id="siriWave" aria-hidden="true"></canvas>
 
     <button class="talk" id="talkBtn" type="button" aria-label="Tap to talk">
@@ -1057,7 +1057,7 @@
     var fail='I searched the internet, but I could not find a good answer for that. Ask me another way, or try a joke, the weather, a game.';
     function clean(t){ return (t||'').replace(/\s+/g,' ').trim(); }
     function trim(t){ t=clean(t); return t.length>300?t.slice(0,300).replace(/\s+\S*$/,'')+'.':t; }
-    var ddg=fetch('https://api.duckduckgo.com/?q='+encodeURIComponent(query)+'&format=json&no_html=1&skip_disambig=1')
+    var ddg=fetch('https://api.duckduckgo.com/?q='+encodeURIComponent(qRaw)+'&format=json&no_html=1&skip_disambig=1')
       .then(function(r){return r.json();})
       .then(function(d){
         var t=clean(d.Answer)||clean(d.AbstractText)||clean(d.Definition);
@@ -1080,7 +1080,10 @@
         for(var ki=0;ki<keys.length;ki++){
           var pg=pages[keys[ki]], title=pg.title||'';
           if(/^(list of|index of)/i.test(title) || /disambiguation/i.test(title)) continue;
-          var ex=clean(pg.extract); if(ex) return trim(ex);
+          var ex=clean(pg.extract);
+          var kw=query.toLowerCase().split(/\s+/).filter(function(w){return w.length>3;});
+          var hits=kw.filter(function(w){return (title+' '+ex).toLowerCase().indexOf(w)>-1;}).length;
+          if(ex && hits>=Math.min(2,kw.length)) return trim(ex);
         }
         return null;
       }).catch(function(){return null;});
