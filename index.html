@@ -91,10 +91,10 @@
   body.intro .toggles,body.intro .install-wrap,body.intro .talk,body.intro .type-row,body.intro .net-pill,body.intro .dock{opacity:0;pointer-events:none;transition:opacity .6s ease}
   .toggles,.install-wrap,.talk,.type-row{transition:opacity .6s ease}
   #introLayer{position:fixed;inset:0;z-index:50;background:transparent;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
-  #introLayer span{position:absolute;left:50%;transform:translateX(-50%);bottom:18%;width:max-content;max-width:80vw;text-align:center;font-family:var(--font-display);font-size:1.15rem;font-weight:700;color:var(--cream);background:linear-gradient(135deg,rgba(255,255,255,.22),rgba(139,70,240,.18) 55%,rgba(38,16,74,.28));backdrop-filter:blur(18px) saturate(1.5);-webkit-backdrop-filter:blur(18px) saturate(1.5);border:1px solid rgba(232,179,75,.45);border-radius:22px;padding:14px 20px;box-shadow:0 12px 36px rgba(0,0,0,.5);animation:bubblePop .5s ease both}
+  #introLayer span{position:absolute;left:50%;transform:translateX(-50%);bottom:18%;width:max-content;max-width:80vw;text-align:center;font-family:var(--font-display);font-size:1.15rem;font-weight:700;color:#fff;background:linear-gradient(#1a0b33,#1a0b33) padding-box,linear-gradient(120deg,#ff7ab6,#e8b34b,#38bdf8,#8b46f0,#ff7ab6) border-box;border:2px solid transparent;border-radius:26px;padding:16px 22px;box-shadow:0 0 34px rgba(139,70,240,.75),0 12px 36px rgba(0,0,0,.5);animation:bubblePop .5s ease both}
   #introLayer span::after{content:'';position:absolute;left:50%;bottom:-9px;transform:translateX(-50%) rotate(45deg);width:18px;height:18px;background:rgba(80,40,140,.35);backdrop-filter:blur(18px);border-right:1px solid rgba(232,179,75,.45);border-bottom:1px solid rgba(232,179,75,.45)}
   #introLayer span small{display:block;margin-top:3px;color:var(--gold);font-weight:700;font-size:.85rem}
-  @keyframes bubblePop{from{opacity:0;transform:translateX(-50%) translateY(10px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}}
+  @keyframes orbSpin{to{transform:rotate(360deg)}} @keyframes haloPulse{from{transform:scale(.92);opacity:.75}to{transform:scale(1.06);opacity:1}} @keyframes bubblePop{from{opacity:0;transform:translateX(-50%) translateY(10px)}to{opacity:1;transform:translateX(-50%) translateY(0)}}}
   .screen[data-state="speaking"] .talking-video{opacity:1}
   @media (prefers-reduced-motion: reduce){
     .talking-video{transition:none}
@@ -430,7 +430,7 @@
       <p class="said" id="said"></p>
     </div>
 
-    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v30</p>
+    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v31</p>
     <canvas class="siri-wave" id="siriWave" aria-hidden="true"></canvas>
 
     <button class="talk" id="talkBtn" type="button" aria-label="Tap to talk">
@@ -1945,7 +1945,7 @@
     function deliver(line,parts){
       if(token!==askToken) return; /* interrupted while thinking/fetching */
       showSaid(line);
-      var mood=/coffee first|espresso|cappuccino/i.test(line)?'coffee':/sorry to hear|sad/i.test(line)?'sad':/breathe with me|calm/i.test(line)?'calm':/officially smarter|exactly, you got it/i.test(line)?'celebrating':/hello|bye/i.test(line)?'wave':/mugged|lactose|coin for you/i.test(line)?'dance':null;
+      var mood=/book|read/i.test(line)?'reading':/wow|surprise/i.test(line)?'surprised':/coffee first|espresso|cappuccino/i.test(line)?'coffee':/sorry to hear|sad/i.test(line)?'sad':/breathe with me|calm/i.test(line)?'calm':/officially smarter|exactly, you got it/i.test(line)?'celebrating':/hello|bye/i.test(line)?'wave':/mugged|lactose|coin for you/i.test(line)?'laughing':null;
       if(mood) setTimeout(function(){showMood(mood,7000);},400);
       setState('thinking'); /* mouth starts with the voice, not before */
       greet(false);
