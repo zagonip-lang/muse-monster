@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <meta name="theme-color" content="#0b0416" />
-<!-- Little Monster, installable on the phone as an app. On plain static
+<!-- Francesco, installable on the phone as an app. On plain static
      hosting (the packaged site zip) the manifest and service worker sit
      at the site root beside this page, start_url is this page itself,
      and installing gives a home-screen icon that opens full-screen,
@@ -14,15 +14,15 @@
      its assets folder. -->
 <link rel="manifest" href="manifest.webmanifest" />
 <meta name="mobile-web-app-capable" content="yes" />
-<meta name="application-name" content="Little Monster" />
+<meta name="application-name" content="Francesco" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-title" content="Little Monster" />
+<meta name="apple-mobile-web-app-title" content="Francesco" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="msapplication-TileColor" content="#0b0416" />
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
-<title>Little Monster</title>
-<meta name="description" content="Little Monster — your little purple desk monster. Tap him and talk: jokes, fun facts, Bucharest weather, music, movies, travel and little games, in English." />
+<title>Francesco</title>
+<meta name="description" content="Francesco — your little purple desk monster. Tap him and talk: jokes, fun facts, Bucharest weather, music, movies, travel and little games, in English." />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Playful rounded type: Baloo 2 for his words and labels, Nunito for the rest.
@@ -399,9 +399,9 @@
   <video class="monster-video talking-video" id="talkingVideo" src="assets/purple-monster-talking.mp4"
          poster="assets/monster-poster.jpg" muted loop playsinline
          preload="auto" disablepictureinpicture aria-hidden="true" tabindex="-1"></video>
-  <button id="introLayer" type="button" aria-label="Meet Little Monster"><span>Hey there, I’m Little Monster!<br><small style="font-size:.95rem;opacity:.85">tap me</small></span></button>
+  <button id="introLayer" type="button" aria-label="Meet Francesco"><span>Hey there, I’m Francesco!<br><small style="font-size:.95rem;opacity:.85">tap me</small></span></button>
   <video class="monster-video" id="moodVideo" poster="assets/monster-poster.jpg" muted loop playsinline preload="auto" style="opacity:0;transition:opacity .45s ease" aria-hidden="true" tabindex="-1"></video>
-  <button class="monster-hit" id="monsterBtn" type="button" aria-label="Tap Little Monster to talk"></button>
+  <button class="monster-hit" id="monsterBtn" type="button" aria-label="Tap Francesco to talk"></button>
 
   <div class="install-wrap" id="installWrap" hidden>
     <button class="install-btn" id="installBtn" type="button">
@@ -421,7 +421,7 @@
 
   <div class="dock">
     <form class="type-row" id="typeForm" hidden>
-      <input id="typeInput" type="text" autocomplete="off" placeholder="…or type to Little Monster" aria-label="Type a message to Little Monster">
+      <input id="typeInput" type="text" autocomplete="off" placeholder="…or type to Francesco" aria-label="Type a message to Francesco">
       <button type="submit">Send</button>
     </form>
 
@@ -430,7 +430,7 @@
       <p class="said" id="said"></p>
     </div>
 
-    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v38</p>
+    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v39</p>
     <div id="halo" role="button" aria-label="Tap to talk" tabindex="0" style="cursor:pointer;position:relative;width:92px;height:92px;margin:2px auto;border-radius:50%;overflow:hidden;box-shadow:0 0 38px rgba(139,70,240,.85),inset 0 0 24px rgba(255,255,255,.35);animation:haloPulse 2.2s ease-in-out infinite alternate;background:radial-gradient(circle at 35% 30%,#fff 0%,#c4b5fd 18%,#8b46f0 48%,#312e81 78%,#120826 100%)"><div style="position:absolute;inset:-30%;background:conic-gradient(from 0deg,transparent,#ff7ab6,#e8b34b,#38bdf8,#8b46f0,transparent);filter:blur(14px);opacity:.75;animation:orbSpin 5s linear infinite"></div><div style="position:absolute;inset:0;display:grid;place-items:center;font-size:34px;z-index:2;text-shadow:0 2px 10px rgba(0,0,0,.6)"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#2a1450" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></div><div style="position:absolute;inset:18%;border-radius:50%;background:radial-gradient(circle at 40% 35%,rgba(255,255,255,.95),rgba(196,141,255,.25) 55%,transparent 72%)"></div></div><canvas class="siri-wave" id="siriWave" aria-hidden="true"></canvas>
 
     <button class="talk" id="talkBtn" style="display:none" type="button" aria-label="Tap to talk">
@@ -474,7 +474,7 @@
 
   <div class="boot" id="boot" aria-hidden="true">
     <img src="assets/monster-poster.jpg" alt="">
-    <p class="boot-label"><span class="boot-ring"></span><span id="bootText">Little Monster is waking up…</span></p>
+    <p class="boot-label"><span class="boot-ring"></span><span id="bootText">Francesco is waking up…</span></p>
   </div>
 
   <audio id="voiceAudio" preload="auto"></audio>
@@ -497,12 +497,12 @@
   var T={
     en:{idle:'tap me and talk',listening:'listening… talk to me',thinking:'thinking…',speaking:'here you go',
         tap:'Tap to talk',stop:'Tap to stop',
-        you:'You',placeholder:'…or type to Little Monster',
-        greet:'Hey there, I\u2019m Little Monster!'},
+        you:'You',placeholder:'…or type to Francesco',
+        greet:'Hey there, I\u2019m Francesco!'},
     ro:{idle:'apasă-mă și vorbește cu mine',listening:'te ascult… vorbește',thinking:'mă gândesc…',speaking:'poftim',
         tap:'Apasă și vorbește',stop:'Apasă ca să oprești',
-        you:'Tu',placeholder:'…or type to Little Monster',
-        greet:'Hey there, I\u2019m Little Monster!'}
+        you:'Tu',placeholder:'…or type to Francesco',
+        greet:'Hey there, I\u2019m Francesco!'}
   };
 
   /* his mouth moves while he speaks: the talking loop crossfades in on
@@ -635,7 +635,7 @@
   var waveW=0, waveH=68;
   var micStream=null, micAnalyser=null, micSource=null;
   var levelData=new Uint8Array(256);
-  var RIBBONS=[ /* Little Monster palette only: violet fur, lilac, warm gold */
+  var RIBBONS=[ /* Francesco palette only: violet fur, lilac, warm gold */
     {rgb:'139,70,240', amp:0.85, freq:1.15, speed: 0.70, width:5.5, phase:0.0},
     {rgb:'196,141,255',amp:0.65, freq:1.55, speed:-0.90, width:4.2, phase:1.7},
     {rgb:'232,179,75', amp:0.38, freq:2.05, speed: 1.15, width:2.2, phase:3.4},
@@ -1361,8 +1361,8 @@
     /* who he is, and how he is */
     if(has('who are you','your name','what are you','cine esti',
            'cum te cheama','cum te numesti','numele tau','ce esti tu'))
-      return ro?'Hey there, I\u2019m Little Monster!'
-               :'Hey there, I\u2019m Little Monster!';
+      return ro?'Hey there, I\u2019m Francesco!'
+               :'Hey there, I\u2019m Francesco!';
     if(has('how are you','how is it going',"how's it going",'how do you feel',
            'how are things','ce mai faci','ce faci','cum esti','cum te simti',
            'ce mai zici','cum iti merge'))
@@ -1569,7 +1569,7 @@
       'plan':'My recipe for a good day: one big thing, one small pleasure, and one thing tomorrow-you will thank you for. What\u2019s today\u2019s big thing?',
       'hello':'Hello! I\u2019m right here on the desk, ready to chat. A joke, a fun fact, music, movies, travel, or a game?',
       'maria':'Maria is my co-creator \u2014 she gave me this face. Paul keeps me talking, and together you keep me out of trouble. Mostly.',
-      'intro-little-monster':'Hey there, I\u2019m Little Monster!',
+      'intro-little-monster':'Hey there, I\u2019m Francesco!',
       'help':'I can tell jokes and fun facts, check the Bucharest weather, tell the time, play guess-a-number and would-you-rather, and chat about music, movies, travel, food, books, coffee and more. What sounds good?',
       'books':'A good book is a door you can carry. Are you in the mood for a story that swallows you whole, or something short and bright before sleep?',
       'coffee':'Coffee first, decisions second \u2014 that is my philosophy, and I do not even drink it. How do you take yours?',
@@ -1697,7 +1697,7 @@
     ensureAudioCtx(); /* inside the tap, so the context actually runs */
     try{
       voiceAudio.muted=false; voiceAudio.volume=0; /* silent prime at volume 0, never muted flag */
-      voiceAudio.src='assets/voice/intro-little-monster.mp3';
+      voiceAudio.src='assets/voice/intro-francesco.mp3';
       voiceAudio.load();
     }catch(e){}
   }
@@ -2568,7 +2568,7 @@
      soon as his loop can play (or shortly after, poster or not) */
   var bootEl=document.getElementById('boot');
   document.getElementById('bootText').textContent=
-    'Little Monster is waking up\u2026';
+    'Francesco is waking up\u2026';
   var bootGone=false, bootStart=Date.now();
   function hideBoot(){
     if(bootGone || !bootEl) return;
@@ -2633,11 +2633,11 @@
   }
   if(introLayer) introLayer.addEventListener('click',function(ev){
     ev.preventDefault(); ev.stopPropagation();
-    introLayer.querySelector('span').innerHTML='Hey there, I\u2019m Little Monster!';
+    introLayer.querySelector('span').innerHTML='Hey there, I\u2019m Francesco!';
     startTalking(); setState('speaking'); /* mouth moves for the intro */
     try{
       var ia=document.getElementById('voiceAudio');
-      ia.pause(); ia.src='assets/voice/intro-little-monster.mp3';
+      ia.pause(); ia.src='assets/voice/intro-francesco.mp3';
       ia.muted=false; ia.volume=1; ia.currentTime=0;
       ia.onended=function(){ setTimeout(endIntro,450); };
       ia.onerror=endIntro;
