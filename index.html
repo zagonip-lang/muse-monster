@@ -430,7 +430,7 @@
       <p class="said" id="said"></p>
     </div>
 
-    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v29</p>
+    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v30</p>
     <canvas class="siri-wave" id="siriWave" aria-hidden="true"></canvas>
 
     <button class="talk" id="talkBtn" type="button" aria-label="Tap to talk">
@@ -560,7 +560,7 @@
     moodTimer=setTimeout(function(){ mv.style.opacity='0'; },ms||6000);
   }
   function setState(s){
-    if(s==='thinking') showMood('thinking',9000);
+    if(s==='thinking') showMood('thinking',9000); if(s==='listening') showMood('listening',9000);
     curState=s;
     screenEl.setAttribute('data-state',s);
     if(s==='speaking'){ if(talkingVideo){talkingVideo.style.opacity='1';} startTalking(); mouthLoop(); syncCaption(); }
@@ -1945,7 +1945,8 @@
     function deliver(line,parts){
       if(token!==askToken) return; /* interrupted while thinking/fetching */
       showSaid(line);
-      if(/mugged|lactose|officially smarter|coin for you|heads|tails/i.test(line)) setTimeout(function(){showMood('dance',7000);},400);
+      var mood=/coffee first|espresso|cappuccino/i.test(line)?'coffee':/sorry to hear|sad/i.test(line)?'sad':/breathe with me|calm/i.test(line)?'calm':/officially smarter|exactly, you got it/i.test(line)?'celebrating':/hello|bye/i.test(line)?'wave':/mugged|lactose|coin for you/i.test(line)?'dance':null;
+      if(mood) setTimeout(function(){showMood(mood,7000);},400);
       setState('thinking'); /* mouth starts with the voice, not before */
       greet(false);
       speak(line,function(){
