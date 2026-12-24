@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <meta name="theme-color" content="#0b0416" />
-<!-- Muse Monster, installable on the phone as an app. On plain static
+<!-- Little Monster, installable on the phone as an app. On plain static
      hosting (the packaged site zip) the manifest and service worker sit
      at the site root beside this page, start_url is this page itself,
      and installing gives a home-screen icon that opens full-screen,
@@ -14,15 +14,15 @@
      its assets folder. -->
 <link rel="manifest" href="manifest.webmanifest" />
 <meta name="mobile-web-app-capable" content="yes" />
-<meta name="application-name" content="Muse" />
+<meta name="application-name" content="Little Monster" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-title" content="Muse" />
+<meta name="apple-mobile-web-app-title" content="Little Monster" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="msapplication-TileColor" content="#0b0416" />
 <link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png" />
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png" />
-<title>Muse Monster</title>
-<meta name="description" content="Muse Monster — your little purple desk monster. Tap him and talk: jokes, fun facts, Bucharest weather, music, movies, travel and little games, in English or Romanian." />
+<title>Little Monster</title>
+<meta name="description" content="Little Monster — your little purple desk monster. Tap him and talk: jokes, fun facts, Bucharest weather, music, movies, travel and little games, in English." />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Playful rounded type: Baloo 2 for his words and labels, Nunito for the rest.
@@ -399,7 +399,7 @@
          poster="assets/monster-poster.jpg" muted loop playsinline
          preload="auto" disablepictureinpicture aria-hidden="true" tabindex="-1"></video>
   <button id="introLayer" type="button" aria-label="Meet Little Monster"><span>Hey there, I’m Little Monster!<br><small style="font-size:.95rem;opacity:.85">tap me</small></span></button>
-  <button class="monster-hit" id="monsterBtn" type="button" aria-label="Tap the monster to talk to Muse"></button>
+  <button class="monster-hit" id="monsterBtn" type="button" aria-label="Tap Little Monster to talk"></button>
 
   <div class="install-wrap" id="installWrap" hidden>
     <button class="install-btn" id="installBtn" type="button">
@@ -419,7 +419,7 @@
 
   <div class="dock">
     <form class="type-row" id="typeForm" hidden>
-      <input id="typeInput" type="text" autocomplete="off" placeholder="…or type to Muse" aria-label="Type a message to Muse">
+      <input id="typeInput" type="text" autocomplete="off" placeholder="…or type to Little Monster" aria-label="Type a message to Little Monster">
       <button type="submit">Send</button>
     </form>
 
@@ -428,7 +428,7 @@
       <p class="said" id="said"></p>
     </div>
 
-    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v25</p>
+    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v26</p>
     <canvas class="siri-wave" id="siriWave" aria-hidden="true"></canvas>
 
     <button class="talk" id="talkBtn" type="button" aria-label="Tap to talk">
@@ -472,7 +472,7 @@
 
   <div class="boot" id="boot" aria-hidden="true">
     <img src="assets/monster-poster.jpg" alt="">
-    <p class="boot-label"><span class="boot-ring"></span><span id="bootText">Muse is waking up…</span></p>
+    <p class="boot-label"><span class="boot-ring"></span><span id="bootText">Little Monster is waking up…</span></p>
   </div>
 
   <audio id="voiceAudio" preload="auto"></audio>
@@ -495,32 +495,19 @@
   var T={
     en:{idle:'tap me and talk',listening:'listening… talk to me',thinking:'thinking…',speaking:'here you go',
         tap:'Tap to talk',stop:'Tap to stop',
-        you:'You',placeholder:'…or type to Muse',
+        you:'You',placeholder:'…or type to Little Monster',
         greet:'Hey there, I\u2019m Little Monster!'},
     ro:{idle:'apasă-mă și vorbește cu mine',listening:'te ascult… vorbește',thinking:'mă gândesc…',speaking:'poftim',
         tap:'Apasă și vorbește',stop:'Apasă ca să oprești',
-        you:'Tu',placeholder:'…sau scrie-i lui Muse',
-        greet:'Salut Paul, salut Maria. Sunt micul vostru Muse de birou. Apasă-mă și vorbește cu mine \u2014 cere o glumă, vremea, un joc, sau spune doar surprinde-mă.'}
+        you:'Tu',placeholder:'…or type to Little Monster',
+        greet:'Hey there, I\u2019m Little Monster!'}
   };
 
   /* his mouth moves while he speaks: the talking loop crossfades in on
      'speaking' and back out on any other state, so it stays in sync
      with recorded clips, the weather fragments and the browser voice */
   var talkingVideo=document.getElementById('talkingVideo'), talkingStopTimer=null;
-  var voiceAnalyser=null, voiceSource=null, mouthRaf=0;
-  function ensureVoiceAnalyser(){
-    try{
-      var ctx=ensureAudioCtx(); if(!ctx || ctx.state!=='running') return false;
-      if(!voiceSource){
-        var a=document.getElementById('voiceAudio');
-        voiceSource=ctx.createMediaElementSource(a);
-        voiceAnalyser=ctx.createAnalyser(); voiceAnalyser.fftSize=256;
-        voiceAnalyser.smoothingTimeConstant=0.35;
-        voiceSource.connect(voiceAnalyser); voiceAnalyser.connect(ctx.destination);
-      }
-      return true;
-    }catch(e){ return false; }
-  }
+  var mouthRaf=0;
   setInterval(function(){ try{ var a=document.getElementById('voiceAudio'); if(a&&!a.paused&&curState==='speaking'){a.muted=false; if(a.volume<0.5)a.volume=1;} }catch(e){} },500);
   function mouthLoop(){
     cancelAnimationFrame(mouthRaf);
@@ -534,32 +521,32 @@
         if(advancing){
           still=0;
           if(talkingVideo.paused){ var pr=talkingVideo.play(); if(pr&&pr.catch)pr.catch(function(){}); }
-          talkingVideo.playbackRate=1+0.35*Math.sin(now/180)+0.15*Math.sin(now/67);
+          talkingVideo.playbackRate=1+0.12*Math.sin(now/220);
         }else if(curState==='speaking' && talkingVideo.paused){ var pr2=talkingVideo.play(); if(pr2&&pr2.catch)pr2.catch(function(){}); }
       }
       mouthRaf=requestAnimationFrame(frame);
     }
     mouthRaf=requestAnimationFrame(frame);
   }
+  var talkingUnlocked=false;
   function startTalking(){
-    if(reducedMotion || !talkingVideo) return;
+    if(!talkingVideo) return;
     clearTimeout(talkingStopTimer);
     try{
-      talkingVideo.muted=true;
+      talkingVideo.muted=true; talkingVideo.playsInline=true;
       if(talkingVideo.paused){
-        try{ talkingVideo.currentTime=0; }catch(e){}
         var p=talkingVideo.play();
-        if(p && p.catch) p.catch(function(){ /* idle loop still stands there */ });
-      }
+        if(p && p.then) p.then(function(){ talkingUnlocked=true; })
+          .catch(function(){ /* next tap retries; poster still stands */ });
+        else talkingUnlocked=true;
+      } else talkingUnlocked=true;
     }catch(e){}
   }
   function stopTalking(){
-    if(!talkingVideo) return;
-    clearTimeout(talkingStopTimer);
-    /* let the crossfade finish before pausing, so he melts back */
-    talkingStopTimer=setTimeout(function(){
-      if(curState!=='speaking'){ try{ talkingVideo.pause(); }catch(e){} }
-    },420);
+    /* Keep the talking loop playing behind the idle loop (opacity 0).
+       Pausing/seeking it on every line is what made the mouth vanish:
+       phones stall or refuse the restart outside a tap. Crossfade only. */
+    if(talkingUnlocked) startTalking();
   }
   function setState(s){
     curState=s;
@@ -871,7 +858,7 @@
         'Trimite cuiva mesajul pe care voiai să-l trimiți de săptămâni. Tu cel din viitor îți mulțumește.']
     }
   };
-  var rot={}; try{rot=JSON.parse(localStorage.getItem('lm-rot')||'{}');}catch(e){} 
+  var rot={}; try{rot=JSON.parse(localStorage.getItem('lm-rot')||'{}')||{};}catch(e){rot={};} if(typeof rot!=='object'||Array.isArray(rot)) rot={}; for(var rk in rot){ if(typeof rot[rk]!=='number'||!isFinite(rot[rk])) delete rot[rk]; else rot[rk]=Math.abs(Math.floor(rot[rk])); }
   var game=null, pendingWyr=false, lastKind=null, fallbackRot=0, lastQuery=null;
   var trivia=null, storyStep=0, wordStep=0;
   var TRIVIA=[
@@ -1002,7 +989,8 @@
   function weatherParts(cur){
     var temp=Math.round(cur.temperature_2m);
     var wind=Math.round(cur.wind_speed_10m/5)*5;
-    if(temp<-20||temp>45||wind>80) return null; /* outside the recordings */
+    if(temp<-20||temp>45) return null; /* outside the recordings */
+    if(wind>80) wind=80;
     var parts=['wx-intro',
       'wx-temp-'+(temp<0?'m'+Math.abs(temp):temp),
       'wx-cond-'+conditionKey(cur.weather_code)];
@@ -1144,11 +1132,22 @@
       return false;
     }
 
+    /* a fresh utterance ends the old topic: 'another one' and WYR
+       answers only continue when they ARE this utterance */
+    if(!has('another','one more','again please','inca una','inca unul','mai zi','mai spune','mai vreau una'))
+      lastKind=null;
+    if(pendingWyr && q.trim().split(/\s+/).length>4) pendingWyr=false;
     /* escape any game/topic with a clear new intent */
     if((game!==null||trivia!==null||storyStep>0||wordStep>0||pendingWyr) &&
        has('stop','cancel','never mind','forget it','joke','weather','what time',
            'thank','bye','hello','trivia','quiz','story','word game','deep',
-           'riddle','challenge','breathe','surprise','help','what can you do')){
+           'riddle','challenge','breathe','surprise','help','what can you do',
+           'music','movie','travel','food','book','coffee','animal','space',
+           'history','science','sport','technology','art','nature','health',
+           'money','love','work','learn','fact','compliment','idea','guess',
+           'would you rather','flip a coin','roll a dice','remember that',
+           'plus','minus','times','divided by','percent') ||
+       /^(what|who|why|how|when|where|tell me|search|look up)\b/.test(q.trim())){
       game=null; trivia=null; storyStep=0; wordStep=0; pendingWyr=false;
     }
     /* ---- smarter: teach / recall memory ---- */
@@ -1168,9 +1167,9 @@
                          : 'You have not taught me anything yet. Say: remember that, and then the thing.';
     }
     /* ---- smarter: context follow-up re-searches last query ---- */
-    if(lastQuery && q.trim().length<45 &&
-       has('why','tell me more','more about that','explain more','go on','and then','how so','really')){
-      return {knowledge:lastQuery+' explained in more detail'};
+    if(lastQuery && /^(why|really|go on|and then|how so|tell me more|more about that|explain more|more)$/.test(q.trim())){
+      var followQ=lastQuery; lastQuery=null; /* consume: repeating it must not repeat the answer */
+      return {knowledge:followQ+' explained in more detail'};
     }
     /* ---- smarter: coin, dice, choose ---- */
     if(has('flip a coin','coin flip','heads or tails'))
@@ -1219,7 +1218,7 @@
         return ro?'Era '+was+'. Bun joc! Mai vrei o rundă? Spune \u201Eghicim un număr\u201D.'
                  :'It was '+was+'. Good game! Want another round? Say \u201Cguess a number\u201D.';
       }
-      var m=q.match(/\d+/);
+      var m=/\d+\s*(plus|minus|times|divided|\+|-|\*|\/)\s*\d+/.test(q) ? null : q.match(/\d+/);
       if(m){
         var n=parseInt(m[0],10);
         if(n===game){ game=null;
@@ -1247,7 +1246,9 @@
       wordStep=0; return 'Your brain makes beautiful connections. Game over, champion.';
     }
     if(has('trivia','quiz')){
-      var t=TRIVIA[triviaIdx%TRIVIA.length]; triviaIdx++; trivia=t;
+      if(typeof rot.trivia!=='number') rot.trivia=triviaIdx;
+      var t=TRIVIA[Math.abs(rot.trivia)%TRIVIA.length]; rot.trivia++; triviaIdx=rot.trivia;
+      try{localStorage.setItem('lm-rot',JSON.stringify(rot));}catch(e){} trivia=t;
       return t[0];
     }
     if(has('story','poveste')){ storyStep=1;
@@ -1344,8 +1345,8 @@
     /* who he is, and how he is */
     if(has('who are you','your name','what are you','cine esti',
            'cum te cheama','cum te numesti','numele tau','ce esti tu'))
-      return ro?'Sunt Muse, monstrulețul vostru mov de birou. Locuiesc aici, ascult, și am mereu o glumă sau o întrebare pregătită.'
-               :'I am Muse, your little purple desk monster. I live here, I listen, and I always have a joke or a question ready.';
+      return ro?'Hey there, I\u2019m Little Monster!'
+               :'Hey there, I\u2019m Little Monster!';
     if(has('how are you','how is it going',"how's it going",'how do you feel',
            'how are things','ce mai faci','ce faci','cum esti','cum te simti',
            'ce mai zici','cum iti merge'))
@@ -1632,7 +1633,7 @@
     try{
       if(!('caches' in window)) return;
       var names={}; for(var t in CLIP_BY_TEXT) names[CLIP_BY_TEXT[t]]=1;
-      ['extra-know','greet','wx-intro','wx-fail','intro-little-monster'].forEach(function(n){names[n]=1;});
+      ['extra-know','wx-intro','wx-fail','intro-little-monster'].forEach(function(n){names[n]=1;});
       caches.open('lm-voice').then(function(cache){
         Object.keys(names).forEach(function(n,i){
           setTimeout(function(){ cache.add('assets/voice/'+n+'.mp3').catch(function(){}); }, i*120);
@@ -1657,17 +1658,7 @@
      all. So the reply's actual clip starts playing (muted) synchronously
      in the tap, and speak() just rewinds and unmutes it: no new play()
      outside the gesture, nothing for the webview to refuse. */
-  function primeTTS(){
-    if(ttsPrimed) return;
-    ttsPrimed=true;
-    try{
-      if('speechSynthesis' in window){
-        var u=new SpeechSynthesisUtterance('.');
-        u.volume=0;
-        window.speechSynthesis.speak(u);
-      }
-    }catch(e){}
-  }
+  function primeTTS(){ ttsPrimed=true; /* recorded voice only: no TTS prime utterance */ }
   function prepareVoice(text){
     primeTTS();
     ensureAudioCtx(); /* inside the tap, so the context actually runs */
@@ -1916,10 +1907,11 @@
   }
   var lastAsk={t:'',at:0};
   function ask(text){
-    text=(text||'').trim(); if(!text||busy) return;
+    text=(text||'').trim(); if(!text||busy) return false;
     var nowA=Date.now();
-    if(text.toLowerCase()===lastAsk.t && nowA-lastAsk.at<6000) return;
-    lastAsk={t:text.toLowerCase(),at:nowA};
+    var normAsk=text.toLowerCase().replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ').trim();
+    if(normAsk && normAsk===lastAsk.t && nowA-lastAsk.at<2500) return false;
+    lastAsk={t:normAsk,at:nowA};
     busy=true;
     var token=++askToken, busyTimer=null;
     function armBusy(ms){
@@ -1954,7 +1946,7 @@
       Promise.all([fetchKnowledge(reply.knowledge),kpause]).then(function(results){
         deliver(results[0]);
       }).catch(function(){ deliver('I searched, but something went wrong. Ask me another way.'); });
-      return;
+      return true;
     }
     if(reply && typeof reply==='object' && reply.weather){
       /* the English forecast is spoken from recorded fragments of
@@ -1966,12 +1958,13 @@
       Promise.all([fetchWeather(),pause]).then(function(results){
         deliver(results[0].line,results[0].parts);
       }).catch(function(){ deliver('I could not reach the weather just now. Ask me again in a moment.'); });
-      return;
+      return true;
     }
     /* work out the reply now, inside the tap, so its clip can start
        (muted) before the thinking pause — see prepareVoice */
     prepareVoice(reply);
     setTimeout(function(){ deliver(reply); },650);
+    return true;
   }
   /* ---------- speech recognition ---------- */
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -1989,15 +1982,20 @@
     }
     recog=new SR();
     recog.lang = lang==='ro' ? 'ro-RO' : 'en-US';
-    recog.interimResults=true; recog.maxAlternatives=1;
+    recog.interimResults=true; recog.continuous=false; recog.maxAlternatives=1;
     var interim=false, finalText='', errored=false;
     recog.onstart=function(){ listening=true; setState('listening'); blip(880,.12); startMicAnalyser(); };
     recog.onresult=function(ev){
-      var txt='';
-      for(var i=ev.resultIndex;i<ev.results.length;i++){
-        txt+=ev.results[i][0].transcript;
-        if(ev.results[i].isFinal) finalText+=ev.results[i][0].transcript;
+      /* rebuild from scratch each event: Android re-sends final
+         segments, and += made him hear every word twice */
+      var txt='', finals=[];
+      for(var i=0;i<ev.results.length;i++){
+        var seg=(ev.results[i][0].transcript||'').trim();
+        if(!seg) continue;
+        txt+=(txt?' ':'')+seg;
+        if(ev.results[i].isFinal && finals[finals.length-1]!==seg) finals.push(seg);
       }
+      finalText=finals.join(' ');
       interim=true;
       showHeard(txt||'…');
     };
@@ -2047,9 +2045,9 @@
     try{ recog.start(); }catch(e){ listening=false; setState('idle'); }
   }
   talkBtn.addEventListener('click',function(){
-    primeElement();
     blip(660,.08);
     if(listening && recog){ recog.stop(); return; }
+    primeElement(); startTalking();
     stopVoice(); busy=false; askToken++;
     /* until the mic is granted, a tap on him (or the mic button) brings
        back the activation pop-up rather than failing silently */
@@ -2323,7 +2321,7 @@
     soundOn=!soundOn;
     if(soundOn) primeTTS();
     soundBtn.setAttribute('aria-pressed',String(soundOn));
-    if(!soundOn){ stopVoice(); busy=false; if(curState==='speaking') setState('idle'); }
+    if(!soundOn){ stopVoice(); busy=false; askToken++; setState('idle'); }
   });
   var typeBtn=document.getElementById('typeBtn'),
       typeForm=document.getElementById('typeForm'),
@@ -2336,8 +2334,7 @@
   typeBtn.addEventListener('click',function(){ showTypeRow(typeForm.hidden,true); });
   typeForm.addEventListener('submit',function(ev){
     ev.preventDefault();
-    ask(typeInput.value); typeInput.value='';
-    showTypeRow(false,false);
+    if(ask(typeInput.value)){ typeInput.value=''; showTypeRow(false,false); }
   });
 
   /* ---------- the monster is alive: one loop, always playing ---------- */
@@ -2360,17 +2357,16 @@
       if(!document.hidden) ensureVideo();
     });
     /* any tap on the screen wakes the loop if the webview had paused it */
-    screenEl.addEventListener('pointerdown',ensureVideo);
+    screenEl.addEventListener('pointerdown',function(){ ensureVideo(); startTalking(); });
   }
   monsterBtn.addEventListener('click',function(){ ensureVideo(); talkBtn.click(); });
   /* fetch the talking loop in the background once he's awake, so his
      first spoken reply already has a moving mouth */
-  if(!reducedMotion && talkingVideo){
-    window.addEventListener('load',function(){
-      setTimeout(function(){
-        try{ talkingVideo.preload='auto'; talkingVideo.load(); }catch(e){}
-      },1600);
-    });
+  if(talkingVideo){
+    /* warm it early; never load() later (that resets/pauses the loop) */
+    try{ talkingVideo.preload='auto'; }catch(e){}
+    talkingVideo.addEventListener('canplay',function(){ if(talkingUnlocked) startTalking(); });
+    talkingVideo.addEventListener('error',function(){ talkingUnlocked=false; },true);
   }
 
   /* ---------- living on the phone: install, offline, stay awake ----------
@@ -2518,7 +2514,13 @@
         window.location.reload(); /* new version took over: load it once */
       });
     }
-    navigator.serviceWorker.register('sw.js')
+    navigator.serviceWorker.register('sw.js').then(function(reg){
+        if(reg && reg.update) reg.update().catch(function(){});
+        document.addEventListener('visibilitychange',function(){
+          if(!document.hidden && reg && reg.update) reg.update().catch(function(){});
+        });
+        return reg;
+      })
       .catch(function(){
         return navigator.serviceWorker.register('assets/sw.js');
       })
@@ -2549,7 +2551,7 @@
      soon as his loop can play (or shortly after, poster or not) */
   var bootEl=document.getElementById('boot');
   document.getElementById('bootText').textContent=
-    lang==='ro' ? 'Muse se trezește\u2026' : 'Muse is waking up\u2026';
+    'Little Monster is waking up\u2026';
   var bootGone=false, bootStart=Date.now();
   function hideBoot(){
     if(bootGone || !bootEl) return;
@@ -2601,24 +2603,26 @@
   document.getElementById('typeInput').placeholder=T[lang].placeholder;
   setState('idle');
   document.body.classList.add('intro');
-  showSaid('Hey there, I\u2019m Little Monster!');
-  setState('idle'); /* mouth moves only when he actually speaks */
+  saidEl.textContent=''; /* bubble says it; no duplicate caption behind */
+  setState('idle');
   var introDone=false, introLayer=document.getElementById('introLayer');
   function endIntro(){
     if(introDone) return; introDone=true;
     if(introLayer) introLayer.remove();
     document.body.classList.remove('intro');
-    setState('idle'); showSaid('Tap me and talk.'); initMicPopup();
+    setState('idle'); saidEl.textContent=''; initMicPopup();
   }
   if(introLayer) introLayer.addEventListener('click',function(ev){
     ev.preventDefault(); ev.stopPropagation();
     introLayer.querySelector('span').innerHTML='Hey there, I\u2019m Little Monster!';
+    startTalking(); setState('speaking'); /* mouth moves for the intro */
     try{
       var ia=document.getElementById('voiceAudio');
       ia.pause(); ia.src='assets/voice/intro-little-monster.mp3';
       ia.muted=false; ia.volume=1; ia.currentTime=0;
       ia.onended=function(){ setTimeout(endIntro,450); };
       ia.onerror=endIntro;
+      ia.onplaying=function(){ setState('speaking'); };
       var ip=ia.play(); if(ip&&ip.catch) ip.catch(endIntro);
     }catch(e){ endIntro(); }
     setTimeout(endIntro,4000);
