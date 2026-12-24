@@ -430,7 +430,7 @@
       <p class="said" id="said"></p>
     </div>
 
-    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v37</p>
+    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v38</p>
     <div id="halo" role="button" aria-label="Tap to talk" tabindex="0" style="cursor:pointer;position:relative;width:92px;height:92px;margin:2px auto;border-radius:50%;overflow:hidden;box-shadow:0 0 38px rgba(139,70,240,.85),inset 0 0 24px rgba(255,255,255,.35);animation:haloPulse 2.2s ease-in-out infinite alternate;background:radial-gradient(circle at 35% 30%,#fff 0%,#c4b5fd 18%,#8b46f0 48%,#312e81 78%,#120826 100%)"><div style="position:absolute;inset:-30%;background:conic-gradient(from 0deg,transparent,#ff7ab6,#e8b34b,#38bdf8,#8b46f0,transparent);filter:blur(14px);opacity:.75;animation:orbSpin 5s linear infinite"></div><div style="position:absolute;inset:0;display:grid;place-items:center;font-size:34px;z-index:2;text-shadow:0 2px 10px rgba(0,0,0,.6)"><svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#2a1450" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/></svg></div><div style="position:absolute;inset:18%;border-radius:50%;background:radial-gradient(circle at 40% 35%,rgba(255,255,255,.95),rgba(196,141,255,.25) 55%,transparent 72%)"></div></div><canvas class="siri-wave" id="siriWave" aria-hidden="true"></canvas>
 
     <button class="talk" id="talkBtn" style="display:none" type="button" aria-label="Tap to talk">
@@ -560,6 +560,7 @@
     moodTimer=setTimeout(function(){ mv.style.opacity='0'; },ms||6000);
   }
   function setState(s){
+    var halo=document.getElementById('halo'); if(halo){ halo.style.animationDuration=s==='listening'?'0.7s':s==='speaking'?'1s':s==='thinking'?'1.4s':'2.2s'; halo.style.filter=s==='listening'?'brightness(1.35) saturate(1.4)':s==='speaking'?'brightness(1.2)':'none'; }
     if(s==='thinking') showMood('thinking',9000); if(s==='listening') showMood('listening',9000);
     curState=s;
     screenEl.setAttribute('data-state',s);
@@ -2622,6 +2623,7 @@
   saidEl.textContent=''; /* bubble says it; no duplicate caption behind */
   setState('idle');
   var introDone=false, introLayer=document.getElementById('introLayer');
+  setInterval(function(){ if(curState==='idle'&&!busy&&introDone){ var moods=['dance','reading','coffee','calm','wave','excited','thinking']; showMood(moods[Math.floor(Math.random()*moods.length)],7000);} },40000);
   setInterval(function(){ var h=new Date().getHours(); if((h>=23||h<6)&&curState==='idle'&&!busy) showMood('sleepy',8000); },45000);
   function endIntro(){
     if(introDone) return; introDone=true;
