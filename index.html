@@ -400,6 +400,7 @@
          poster="assets/monster-poster.jpg" muted loop playsinline
          preload="auto" disablepictureinpicture aria-hidden="true" tabindex="-1"></video>
   <button id="introLayer" type="button" aria-label="Meet Little Monster"><span>Hey there, I’m Little Monster!<br><small style="font-size:.95rem;opacity:.85">tap me</small></span></button>
+  <video class="monster-video" id="moodVideo" poster="assets/monster-poster.jpg" muted loop playsinline preload="auto" style="opacity:0;transition:opacity .45s ease" aria-hidden="true" tabindex="-1"></video>
   <button class="monster-hit" id="monsterBtn" type="button" aria-label="Tap Little Monster to talk"></button>
 
   <div class="install-wrap" id="installWrap" hidden>
@@ -429,7 +430,7 @@
       <p class="said" id="said"></p>
     </div>
 
-    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v28</p>
+    <p class="state-label" id="stateLabel">tap me and talk</p><p style="position:absolute;bottom:4px;right:8px;font-size:10px;opacity:.35;margin:0">v29</p>
     <canvas class="siri-wave" id="siriWave" aria-hidden="true"></canvas>
 
     <button class="talk" id="talkBtn" type="button" aria-label="Tap to talk">
@@ -549,7 +550,17 @@
        phones stall or refuse the restart outside a tap. Crossfade only. */
     if(talkingUnlocked) startTalking();
   }
+  var moodTimer=null;
+  function showMood(name,ms){
+    var mv=document.getElementById('moodVideo'); if(!mv) return;
+    clearTimeout(moodTimer);
+    mv.src='assets/purple-monster-'+name+'.mp4'; mv.muted=true;
+    var pr=mv.play(); if(pr&&pr.catch)pr.catch(function(){});
+    mv.style.opacity='1';
+    moodTimer=setTimeout(function(){ mv.style.opacity='0'; },ms||6000);
+  }
   function setState(s){
+    if(s==='thinking') showMood('thinking',9000);
     curState=s;
     screenEl.setAttribute('data-state',s);
     if(s==='speaking'){ if(talkingVideo){talkingVideo.style.opacity='1';} startTalking(); mouthLoop(); syncCaption(); }
@@ -1934,6 +1945,7 @@
     function deliver(line,parts){
       if(token!==askToken) return; /* interrupted while thinking/fetching */
       showSaid(line);
+      if(/mugged|lactose|officially smarter|coin for you|heads|tails/i.test(line)) setTimeout(function(){showMood('dance',7000);},400);
       setState('thinking'); /* mouth starts with the voice, not before */
       greet(false);
       speak(line,function(){
@@ -2608,6 +2620,7 @@
   saidEl.textContent=''; /* bubble says it; no duplicate caption behind */
   setState('idle');
   var introDone=false, introLayer=document.getElementById('introLayer');
+  setInterval(function(){ var h=new Date().getHours(); if((h>=23||h<6)&&curState==='idle'&&!busy) showMood('sleepy',8000); },45000);
   function endIntro(){
     if(introDone) return; introDone=true;
     if(introLayer) introLayer.remove();
